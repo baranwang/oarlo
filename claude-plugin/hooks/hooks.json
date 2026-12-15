@@ -1,0 +1,106 @@
+{
+  "modules": [
+    "./register.ts"
+  ],
+  "hooks": {
+    "SessionStart": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "b=\"$HOME/.oarlo/bin/oarlo-bridge\"; [ -x \"$b\" ] && exec \"$b\" hook; exit 0",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "b=\"$HOME/.oarlo/bin/oarlo-bridge\"; [ -x \"$b\" ] && exec \"$b\" hook; exit 0",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "b=\"$HOME/.oarlo/bin/oarlo-bridge\"; [ -x \"$b\" ] && exec \"$b\" hook; exit 0",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "b=\"$HOME/.oarlo/bin/oarlo-bridge\"; [ -x \"$b\" ] && exec \"$b\" hook; exit 0",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "StopFailure": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "b=\"$HOME/.oarlo/bin/oarlo-bridge\"; [ -x \"$b\" ] && exec \"$b\" hook; exit 0",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "Interrupt": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "b=\"$HOME/.oarlo/bin/oarlo-bridge\"; [ -x \"$b\" ] && exec \"$b\" hook; exit 0",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolUse": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "b=\"$HOME/.oarlo/bin/oarlo-bridge\"; [ -x \"$b\" ] && exec \"$b\" hook; exit 0",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PostToolBatch": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "b=\"$HOME/.oarlo/bin/oarlo-bridge\"; [ -x \"$b\" ] && exec \"$b\" hook; exit 0",
+            "timeout": 10
+          }
+        ]
+      }
+    ],
+    "PermissionRequest": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "b=\"$HOME/.oarlo/bin/oarlo-bridge\"; [ -x \"$b\" ] && exec \"$b\" hook; exit 0",
+            "timeout": 600
+          }
+        ]
+      }
+    ]
+  }
+}

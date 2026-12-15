@@ -1,26 +1,26 @@
-import { mount, signal, Text, View } from "nsh";
+import { mount, UrlScheme } from "nsh";
+import { NavStack } from "nsh/base";
 import { Window } from "nsh/desktop";
-import { Badge, Counter, Format } from "oarlo-native";
+import { address, load, pair, parseAddress } from "./src/bridge";
+import { Chat } from "./src/Chat";
+import { Pair } from "./src/Pair";
+import { Sessions } from "./src/Sessions";
+import { nav } from "./src/ui";
 
-// Its count lives in Rust (`ext/oarlo-native/src/lib.rs`).
-const counter = new Counter();
+// `oarlo-bridge pair` prints a QR code of `oarlo://pair?url=…`; the Camera opens it here.
+UrlScheme.on("open", ({ url }) => {
+  const addr = parseAddress(url);
+  if (addr) void pair(addr);
+});
+void load();
 
 function App() {
-  const count = signal(counter.count);
   return (
-    <View
-      style={{
-        flex: 1,
-        paddingTop: "env(safe-area-inset-top)",
-        paddingRight: "env(safe-area-inset-right)",
-        paddingBottom: "env(safe-area-inset-bottom)",
-        paddingLeft: "env(safe-area-inset-left)",
-        alignItems: "center", justifyContent: "center", gap: 16,
-      }}
-    >
-      <Text class="text-foreground" style={{ fontSize: 22 }}>{count() ? `Pressed ${Format.times(count())}` : "Not pressed yet"}</Text>
-      <Badge label="Press me" onPress={() => count.set(counter.increment())} />
-    </View>
+    <If when={address()} else={<Pair />}>
+      <NavStack state={nav} style={{ flex: 1 }}>
+        {(route) => (route.name === "chat" ? <Chat id={route.id} /> : <Sessions />)}
+      </NavStack>
+    </If>
   );
 }
 

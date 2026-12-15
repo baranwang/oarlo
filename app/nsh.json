@@ -3,9 +3,7 @@
   "id": "wang.baran.oarlo",
   "version": "0.1.0",
   "build": 1,
-  "dependencies": {
-    "oarlo-native": {
-      "path": "ext/oarlo-native"
-    }
-  }
+  "schemes": [
+    "oarlo"
+  ]
 }

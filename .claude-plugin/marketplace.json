@@ -1,0 +1,12 @@
+{
+  "name": "oarlo",
+  "description": "Oarlo: reach the Claude Code sessions on this computer from your phone",
+  "owner": { "name": "Baran Wang" },
+  "plugins": [
+    {
+      "name": "oarlo",
+      "source": "./claude-plugin",
+      "description": "Connects Claude Code sessions to the Oarlo bridge"
+    }
+  ]
+}

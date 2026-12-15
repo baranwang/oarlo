@@ -3,13 +3,17 @@ rust = "1.98.1"
 "github:longbridge/nsh" = "0.9.0"
 
 [tasks.bridge]
-description = "Run the desktop bridge"
-run = "cargo run -p oarlo-bridge"
+description = "Run the bridge daemon"
+run = "cargo run -p oarlo-bridge -- daemon"
 
 [tasks.app]
 description = "Run the phone app on the iOS simulator"
 run = "nsh run app --target ios"
 
+[tasks.web]
+description = "Run the phone app in a browser"
+run = "nsh run app/App.tsx --target web --port 8790"
+
 [tasks.test]
-description = "Test the bridge and the app"
-run = ["cargo test --workspace", "nsh test app"]
+description = "Bridge, app and end-to-end tests"
+run = ["cargo test --workspace", "cd app && nsh test .", "scripts/e2e-app.sh"]
