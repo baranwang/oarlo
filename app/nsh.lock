@@ -1,0 +1,11 @@
+{
+  "version": 2,
+  "packages": [
+    {
+      "name": "oarlo-native",
+      "version": "0.1.0",
+      "path": "ext/oarlo-native",
+      "module": "oarlo-native"
+    }
+  ]
+}
