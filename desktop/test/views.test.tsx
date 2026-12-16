@@ -149,3 +149,11 @@ test("first run: the guide replaces the overview", async () => {
   await app.press("id:setup-continue");
   await app.waitFor("text:2 steps left to reach this host from your phone");
 });
+
+test("routes: a row opens its details", async () => {
+  const app = await open("./views.tsx", opts(base(), []));
+  await app.press("id:nav-routes");
+  await app.press("id:route-ws://192.168.1.20:7600");
+  await app.waitFor("id:route-detail");
+  expect(app.shows("text:192.168.1.20:7600")).toBe(true);
+});

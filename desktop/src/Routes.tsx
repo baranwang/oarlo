@@ -9,9 +9,11 @@ import check from "../assets/icons/check-line.svg";
 import up from "../assets/icons/arrow-up-s-line.svg";
 import down from "../assets/icons/arrow-down-s-line.svg";
 
-type Panel = null | "tailscale" | "private" | "public" | "tunnel";
+type Panel = null | "tailscale" | "private" | "public" | "tunnel" | "detail";
 export const panel = signal<Panel>(null);
 const addOpen = signal(false);
+/** The route the detail panel shows. */
+const detailUrl = signal<string | null>(null);
 
 const STATE_TONE = { in_use: "live", available: "success", unreachable: "destructive", off: "idle" } as const;
 
@@ -49,7 +51,7 @@ async function removeRoute(r: Route) {
  * that isn't set up yet offers "Set up…" (not a problem). `compact` (overview, first run)
  * leaves out the switches and the ordering.
  */
-export function RouteRows(props: { compact?: boolean; onOpen?: () => void }) {
+export function RouteRows(props: { compact?: boolean; onOpen?: (r: Route) => void }) {
   const routes = () => state()?.routes ?? [];
   const noTailscale = () => !tailscaleRoute();
   const count = () => routes().length + (noTailscale() ? 1 : 0);
@@ -64,7 +66,7 @@ export function RouteRows(props: { compact?: boolean; onOpen?: () => void }) {
               note={note(r())}
               icon={<RouteIcon route={r()} />}
               dim={r().off}
-              onPress={props.onOpen}
+              onPress={props.onOpen ? () => props.onOpen!(r()) : undefined}
               right={
                 <View class="flex-row items-center gap-3">
                   <Text class="font-mono text-[11px] text-text-secondary">{routeAddress(r().url)}</Text>
@@ -133,7 +135,12 @@ export function RoutesPage() {
       />
       <Scroll class="flex-1" contentClass="gap-2 px-5 pb-6">
         <Group testID="route-list">
-          <RouteRows />
+          <RouteRows
+            onOpen={(r) => {
+              detailUrl.set(r.url);
+              panel.set("detail");
+            }}
+          />
         </Group>
         <Text class="px-1 text-[11px] text-text-secondary">{t("routes.help")}</Text>
       </Scroll>
@@ -164,6 +171,9 @@ export function RoutesPage() {
         </If>
         <If when={panel() === "tunnel"}>
           <TunnelPanel />
+        </If>
+        <If when={panel() === "detail"}>
+          <RouteDetail />
         </If>
       </Dialog>
     </>
@@ -502,5 +512,62 @@ function TunnelPanel() {
         </View>
       </If>
     </View>
+  );
+}
+
+/** One route: address, type and source, state; test it, turn it off, remove it. Figma "连接 / 主机 · Tailscale 详情". */
+function RouteDetail() {
+  const r = () => (state()?.routes ?? []).find((x) => x.url === detailUrl());
+  const tested = signal<boolean | null>(null);
+  const busy = signal(false);
+  const test = async () => {
+    busy.set(true);
+    try {
+      tested.set((await request(r()!.type === "tunnel" ? "tunnel_check" : "route_test", { url: r()!.url, wait: 10 })).ok);
+    } catch {
+      tested.set(false);
+    }
+    busy.set(false);
+  };
+  return (
+    <If when={r()} else={<Text class="text-[13px] text-text-secondary">—</Text>}>
+      {(route) => (
+        <View testID="route-detail" class="gap-2">
+          <View class="flex-row items-center gap-2 pb-2">
+            <RouteIcon route={route()} size={28} />
+            <Text class="text-[13px] font-semibold text-foreground">{routeTitle(route())}</Text>
+          </View>
+          <Group>
+            <Row title={t("ts.address")} right={<Text class="font-mono text-[12px] text-text-secondary">{routeAddress(route().url)}</Text>} />
+            <Row title={t("add.type")} right={<Text class="text-[12px] text-text-secondary">{note(route()) ?? routeTypeText(route().type)}</Text>} />
+            <If when={route().label === "Tailscale"}>
+              <Row title={t("ts.method")} right={<Text class="text-[12px] text-text-secondary">{route().source ?? t("routes.via_this_mac")}</Text>} />
+            </If>
+            <Row
+              title={t("ts.status")}
+              right={
+                <View class="flex-row items-center gap-1">
+                  <Dot tone={STATE_TONE[route().state]} />
+                  <Text class={`text-[12px] ${route().state === "unreachable" ? "text-destructive" : "text-text-secondary"}`}>{t(`rstate.${route().state}`)}</Text>
+                </View>
+              }
+              last
+            />
+          </Group>
+          <If when={tested() !== null}>
+            <Text class={`text-[11px] ${tested() ? "text-success" : "text-destructive"}`}>{tested() ? t("test.ok") : t("test.fail")}</Text>
+          </If>
+          <View class="flex-row items-center gap-2 pt-2">
+            <Button label={t("common.test")} loading={busy()} onPress={() => void test()} testID="detail-test" />
+            <Button label={route().off ? t("ts.enable") : t("ts.disable")} onPress={() => void act("route_set", { url: route().url, off: !route().off })} testID="detail-toggle" />
+            <If when={route().manual || route().type === "tunnel"}>
+              <Button label={t("routes.remove")} danger onPress={() => void removeRoute(route()).then(() => panel.set(null))} />
+            </If>
+            <View class="flex-1" />
+            <Button label={t("common.done")} primary onPress={() => panel.set(null)} />
+          </View>
+        </View>
+      )}
+    </If>
   );
 }

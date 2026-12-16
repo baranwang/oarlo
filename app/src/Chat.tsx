@@ -177,6 +177,14 @@ export function Chat(props: { host: string; id: string }) {
   return (
     <Page title={session()?.title || shortPath(session()?.cwd ?? "")} subtitle={subtitle()} testID="chat">
       <View class="flex-1" style={{ paddingBottom: "env(keyboard-inset-height)" }}>
+        <If when={!chats()[key]}>
+          <View testID="loading" class="gap-3 px-5 py-4">
+            <View class="h-4 w-3/5 self-end rounded-full bg-secondary" />
+            <View class="h-4 w-11/12 rounded-full bg-secondary" />
+            <View class="h-4 w-4/5 rounded-full bg-secondary" />
+            <View class="h-4 w-2/3 rounded-full bg-secondary" />
+          </View>
+        </If>
         <List each={items()} inverted estimatedItemSize={48} style={{ flex: 1 }} contentClass="gap-3 px-5 py-3" keyboardDismissMode="interactive">
           {(i) => <Bubble item={i()} fromHostLabel={i().role === "user" && !i().origin && session()?.agent === "claude"} />}
         </List>
