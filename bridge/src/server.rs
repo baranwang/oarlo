@@ -105,6 +105,7 @@ pub fn listen(st: daemon::Shared, addr: SocketAddr, token: String) -> io::Result
                     return;
                 }
                 let rx = daemon::subscribe(&st);
+                st.lock().unwrap().phones += 1;
                 let (reply_tx, replies) = std::sync::mpsc::channel::<Value>();
                 // Events and replies share the outgoing queue.
                 let fwd = reply_tx.clone();
@@ -123,6 +124,7 @@ pub fn listen(st: daemon::Shared, addr: SocketAddr, token: String) -> io::Result
                     reply["rid"] = req["rid"].clone();
                     let _ = reply_tx.send(reply);
                 });
+                st.lock().unwrap().phones -= 1;
             });
         }
     });

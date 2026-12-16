@@ -1,10 +1,9 @@
-use oarlo::{daemon, hook, ipc, server};
+use oarlo::{daemon, hook, ipc, setup};
 use serde_json::{Map, Value, json};
 use std::{
     io::{BufRead, BufReader, Write},
     os::unix::net::UnixStream,
-    path::{Path, PathBuf},
-    process::{Command, exit},
+    process::exit,
 };
 
 const USAGE: &str = "usage: oarlo <command>
@@ -19,6 +18,7 @@ const USAGE: &str = "usage: oarlo <command>
                                    or baranwang/oarlo)
   uninstall [--config-dir D]       remove the plugin and the link
   hook                             Claude Code hook command (reads the hook JSON on stdin)
+  status                           bridge status: phones connected, Codex, sessions
   sessions | pending               list sessions / open requests, questions and plans
   watch                            stream events as JSON lines until interrupted
   answer <id> allow                approve a request or a plan
@@ -52,6 +52,7 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("uninstall") => uninstall(&args[1..]),
         Some("sessions") => call(json!({"op": "sessions"})),
         Some("pending") => call(json!({"op": "pending"})),
+        Some("status") => call(json!({"op": "status"})),
         Some("watch") => watch(),
         Some("answer") => {
             let id: u64 = arg(1)
@@ -126,61 +127,13 @@ fn flag<'a>(args: &'a [String], name: &str) -> Result<Option<&'a str>, String> {
     }
 }
 
-/// The plugin's hooks run `$HOME/.oarlo/bin/oarlo` (and do nothing without it).
-fn bin_link() -> Result<PathBuf, String> {
-    let home = std::env::var_os("HOME").ok_or("HOME is not set")?;
-    Ok(PathBuf::from(home).join(".oarlo/bin/oarlo"))
-}
-
-fn claude(config_dir: Option<&str>, args: &[&str]) -> Result<(), String> {
-    let mut cmd = Command::new("claude");
-    cmd.arg("plugin").args(args);
-    if let Some(dir) = config_dir {
-        cmd.env("CLAUDE_CONFIG_DIR", dir);
-    }
-    let status = cmd
-        .status()
-        .map_err(|e| format!("cannot run `claude` ({e}); is Claude Code installed?"))?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(format!("`claude plugin {}` failed", args.join(" ")))
-    }
-}
-
 fn install(args: &[String]) -> Result<(), String> {
-    let config_dir = flag(args, "--config-dir")?;
-    // A dev build installs the plugin from its own checkout.
-    let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
-    let source = match flag(args, "--from")? {
-        Some(s) => s.to_string(),
-        None if checkout.join(".claude-plugin/marketplace.json").exists() => checkout
-            .canonicalize()
-            .map_err(|e| e.to_string())?
-            .display()
-            .to_string(),
-        None => "baranwang/oarlo".into(),
-    };
-
-    let link = bin_link()?;
     let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    std::fs::create_dir_all(link.parent().unwrap()).map_err(|e| e.to_string())?;
-    let _ = std::fs::remove_file(&link);
-    std::os::unix::fs::symlink(&exe, &link)
-        .map_err(|e| format!("cannot link {}: {e}", link.display()))?;
-    println!("linked {} -> {}", link.display(), exe.display());
-
-    claude(
-        config_dir,
-        &[
-            "install",
-            "oarlo",
-            "--marketplace",
-            &source,
-            "--scope",
-            "user",
-        ],
-    )?;
+    setup::install(flag(args, "--config-dir")?, flag(args, "--from")?, &exe)?;
+    println!(
+        "Installed the Oarlo plugin; hooks run {}.",
+        setup::bin_link()?.display()
+    );
     println!(
         "Start `oarlo daemon`, then open a new Claude session: running sessions load the plugin on their next start."
     );
@@ -188,41 +141,23 @@ fn install(args: &[String]) -> Result<(), String> {
 }
 
 fn uninstall(args: &[String]) -> Result<(), String> {
-    let config_dir = flag(args, "--config-dir")?;
-    claude(config_dir, &["uninstall", "oarlo@oarlo", "--scope", "user"])?;
-    claude(config_dir, &["marketplace", "remove", "oarlo"])?;
-    let link = bin_link()?;
-    match std::fs::remove_file(&link) {
-        Ok(()) => println!("removed {}", link.display()),
-        Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
-        Err(e) => return Err(format!("cannot remove {}: {e}", link.display())),
-    }
+    setup::uninstall(flag(args, "--config-dir")?)?;
+    println!(
+        "Removed the Oarlo plugin and {}.",
+        setup::bin_link()?.display()
+    );
     Ok(())
 }
 
 fn pair() -> Result<(), String> {
-    let token = server::token(&ipc::home()).map_err(|e| e.to_string())?;
-    let ips = server::tailscale_ips();
-    let local = format!("ws://127.0.0.1:{}/?token={token}", server::PORT);
-    let remote: Vec<String> = ips
-        .iter()
-        .map(|ip| format!("ws://{ip}:{}/?token={token}", server::PORT))
-        .collect();
-    let main = remote.first().unwrap_or(&local);
-    let link = format!("oarlo://pair?url={}", encode(main));
-    let code = qrcode::QrCode::new(link.as_bytes()).map_err(|e| e.to_string())?;
-    println!(
-        "{}",
-        code.render::<qrcode::render::unicode::Dense1x2>()
-            .quiet_zone(true)
-            .build()
-    );
+    let p = setup::pairing()?;
+    println!("{}", setup::qr_text(&p.link)?);
     println!("Scan this with the iPhone Camera, or paste one of these into the Oarlo app:");
-    for r in &remote {
+    for r in &p.remote {
         println!("  {r}    (Tailscale)");
     }
-    println!("  {local}    (this Mac only, e.g. the iOS simulator)");
-    if ips.is_empty() {
+    println!("  {}    (this Mac only, e.g. the iOS simulator)", p.local);
+    if p.remote.is_empty() {
         println!(
             "No Tailscale address found: to reach this Mac from your phone, install Tailscale on both, sign in, then restart the daemon."
         );
@@ -230,78 +165,10 @@ fn pair() -> Result<(), String> {
     Ok(())
 }
 
-/// Percent-encodes everything but URL-safe characters, for a query value.
-fn encode(s: &str) -> String {
-    s.bytes()
-        .map(|b| match b {
-            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {
-                (b as char).to_string()
-            }
-            _ => format!("%{b:02X}"),
-        })
-        .collect()
-}
-
-/// The ChatGPT desktop app normally runs its own private app-server; pointed at Codex's
-/// managed daemon instead, its threads are the ones the bridge sees. This uses the
-/// app's CODEX_APP_SERVER_WS_URL variable, which is not a documented setting.
 fn codex_desktop(force: bool) -> Result<(), String> {
-    const APP: &str = "/Applications/ChatGPT.app";
-    let home = std::env::var("HOME").map_err(|_| "HOME is not set")?;
-    if !force && codex_busy(Path::new(&home).join(".codex/sessions").as_path()) {
-        return Err("a Codex thread was active in the last 5 minutes; restarting ChatGPT could interrupt it. Re-run with --force when it is done.".into());
-    }
-    let ok = |c: &mut Command| {
-        c.stdout(std::process::Stdio::null())
-            .status()
-            .is_ok_and(|s| s.success())
-    };
-    if !ok(Command::new("codex").args(["app-server", "daemon", "start"])) {
-        return Err("`codex app-server daemon start` failed; is the Codex CLI installed?".into());
-    }
-    let running =
-        || ok(Command::new("pgrep").args(["-f", &format!("^{APP}/Contents/MacOS/ChatGPT$")]));
-    if running() {
-        ok(Command::new("osascript").args(["-e", "tell application \"ChatGPT\" to quit"]));
-        for _ in 0..40 {
-            if !running() {
-                break;
-            }
-            std::thread::sleep(std::time::Duration::from_millis(500));
-        }
-        if running() {
-            return Err("ChatGPT did not quit; quit it yourself and run this again".into());
-        }
-    }
-    let url = format!(
-        "CODEX_APP_SERVER_WS_URL=ws+unix://localhost{home}/.codex/app-server-control/app-server-control.sock:/rpc"
-    );
-    if !ok(Command::new("open").args(["-a", APP, "--env", &url])) {
-        return Err("could not open ChatGPT".into());
-    }
+    setup::codex_desktop(force)?;
     println!(
         "ChatGPT is running on the shared Codex app-server. Quitting and reopening it normally undoes this."
     );
     Ok(())
-}
-
-/// Whether any Codex rollout file was written in the last 5 minutes.
-fn codex_busy(dir: &Path) -> bool {
-    let recent = |p: &Path| {
-        std::fs::metadata(p)
-            .and_then(|m| m.modified())
-            .is_ok_and(|t| t.elapsed().is_ok_and(|a| a.as_secs() < 300))
-    };
-    let mut stack = vec![dir.to_path_buf()];
-    while let Some(d) = stack.pop() {
-        for e in std::fs::read_dir(&d).into_iter().flatten().flatten() {
-            let p = e.path();
-            if p.is_dir() {
-                stack.push(p);
-            } else if recent(&p) {
-                return true;
-            }
-        }
-    }
-    false
 }

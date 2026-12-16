@@ -9,7 +9,8 @@ Site: https://oarlo.baran.wang
 
 | Path | What it is |
 | --- | --- |
-| `bridge/` | `oarlo`, the desktop bridge (Rust): talks to the agents, serves the phone |
+| `desktop/` | The desktop app (NSH): a menu-bar app that runs the bridge and sets things up |
+| `bridge/` | The bridge (Rust): talks to the agents, serves the phone; also the `oarlo` CLI |
 | `claude-plugin/` | The Claude Code plugin the bridge installs: hooks plus a small mod |
 | `app/` | The phone app (NSH, TSX), id `wang.baran.oarlo` |
 
@@ -22,13 +23,20 @@ mise install
 cargo build --release -p oarlo
 ```
 
-Then, on the computer:
+Then, on the computer, either the desktop app or the CLI:
 
-```bash
-target/release/oarlo install   # link the binary into ~/.oarlo/bin, install the Claude Code plugin
-target/release/oarlo daemon    # keep this running
-target/release/oarlo pair      # QR code and address for the phone
-```
+- **Desktop app** (`mise run desktop`): a menu-bar icon. It runs the bridge itself, and its
+  panel shows the pairing QR code, the connected phone and the live sessions, and installs
+  the Claude Code plugin, connects ChatGPT, and opens at login.
+- **CLI**, for those who don't want the app:
+
+  ```bash
+  target/release/oarlo install   # link the binary into ~/.oarlo/bin, install the Claude Code plugin
+  target/release/oarlo daemon    # keep this running
+  target/release/oarlo pair      # QR code and address for the phone
+  ```
+
+  If an `oarlo daemon` runs, the desktop app uses it instead of starting its own.
 
 - **Claude Code** (CLI and the desktop app's Code tab): `install` adds the plugin to `~/.claude`;
   for an app with its own config folder pass `--config-dir <CLAUDE_CONFIG_DIR>`. Sessions
@@ -73,13 +81,16 @@ oarlo uninstall [--config-dir D]
 
 ```bash
 cargo test --workspace          # bridge: Claude hooks, Codex against a fake app-server, phone server
-(cd app && nsh test .)          # app, headless
+(cd app && nsh test .)          # phone app, headless
+(cd desktop && nsh test .)      # desktop panel, headless
 scripts/e2e-app.sh              # app against a real bridge with a scripted Claude session
 ```
 
 ## Not in this version
 
 - Push notifications: the phone sees requests while the app is open.
+- A packaged desktop app: run it from the checkout for now (`nsh run desktop`); installing
+  the Claude plugin from it needs the `oarlo` CLI built in the checkout.
 - Antigravity.
 - Handing a conversation from one agent to another.
 - Windows (Claude's session inbox is a named pipe there).

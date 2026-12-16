@@ -115,6 +115,8 @@ pub struct State {
     next_id: u64,
     subs: Vec<mpsc::Sender<Value>>,
     pub codex: Option<Arc<codex::Conn>>,
+    /// Phones connected to the phone server now.
+    pub phones: usize,
 }
 
 pub type Shared = Arc<Mutex<State>>;
@@ -370,6 +372,7 @@ pub fn serve(sock: &Path, opts: Options) -> io::Result<()> {
         next_id: 0,
         subs: vec![],
         codex: None,
+        phones: 0,
     };
     state.load();
     let state: Shared = Arc::new(Mutex::new(state));
@@ -443,6 +446,11 @@ pub fn dispatch(st: &Shared, req: &Value) -> Value {
         Some("pending") => {
             let g = st.lock().unwrap();
             json!({"pending": g.pending.iter().map(|(id, p)| State::pending_json(*id, p)).collect::<Vec<_>>()})
+        }
+        Some("status") => {
+            let g = st.lock().unwrap();
+            json!({"version": env!("CARGO_PKG_VERSION"), "phones": g.phones, "codex": g.codex.is_some(),
+                   "sessions": g.sessions.len(), "waiting": g.pending.len()})
         }
         Some("answer") => on_answer(st, req),
         Some("send") => on_send(st, req),

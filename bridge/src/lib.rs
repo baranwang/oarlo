@@ -8,4 +8,5 @@ pub mod daemon;
 pub mod hook;
 pub mod ipc;
 pub mod server;
+pub mod setup;
 pub mod ws;

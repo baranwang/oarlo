@@ -6,6 +6,10 @@ rust = "1.98.1"
 description = "Run the bridge daemon"
 run = "cargo run -p oarlo -- daemon"
 
+[tasks.desktop]
+description = "Run the desktop menu-bar app"
+run = "nsh run desktop"
+
 [tasks.app]
 description = "Run the phone app on the iOS simulator"
 run = "nsh run app --target ios"
@@ -16,4 +20,4 @@ run = "nsh run app/App.tsx --target web --port 8790"
 
 [tasks.test]
 description = "Bridge, app and end-to-end tests"
-run = ["cargo test --workspace", "cd app && nsh test .", "scripts/e2e-app.sh"]
+run = ["cargo test --workspace", "cd app && nsh test .", "cd desktop && nsh test .", "scripts/e2e-app.sh"]

@@ -1,0 +1,17 @@
+{
+  "name": "Oarlo",
+  "id": "wang.baran.oarlo.desktop",
+  "version": "0.1.0",
+  "build": 1,
+  "application": {
+    "quitMode": "explicit"
+  },
+  "macos": {
+    "activationPolicy": "accessory"
+  },
+  "dependencies": {
+    "oarlo-desktop": {
+      "path": "ext/oarlo-desktop"
+    }
+  }
+}
