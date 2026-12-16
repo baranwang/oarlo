@@ -1,23 +1,25 @@
-// Shared pieces of the phone UI. Colors are theme tokens only; the visual design
-// (Figma, docs/design/mobile.md §5) is applied later.
+// Shared pieces of the phone UI, after the Figma "Mobile" components (docs/design/mobile.md §5):
+// ink pill buttons, inset cards on `secondary`, glass buttons for navigation, Kubai identity
+// icons, brand marks for agents and networks, Remix icons for controls. Colors are tokens only.
 import { Image, Text, View } from "nsh";
 import { createNavStack, NavPage } from "nsh/base";
 import { t } from "nsh/i18n";
 import type { JSX } from "nsh";
-import type { Agent, Host, Link, Request, RouteType, Status } from "./hosts";
-import { hostName, links } from "./hosts";
+import { Brand, Kubai, type BrandName, type KubaiName } from "./icons";
+import type { Agent, Host, Link, Request, Route as HostRoute, RouteType, Status } from "./hosts";
+import { hostName } from "./hosts";
 
-import claude from "../assets/icons/agent-claudecode.svg";
-import codex from "../assets/icons/agent-codex.svg";
 import back from "../assets/icons/arrow-left-s-line.svg";
-import macbook from "../assets/icons/macbook-line.svg";
-import server from "../assets/icons/server-line.svg";
+import chevron from "../assets/icons/arrow-right-s-line.svg";
+import loader from "../assets/icons/loader-4-line.svg";
 import terminal from "../assets/icons/terminal-box-line.svg";
 import fileEdit from "../assets/icons/file-edit-line.svg";
 import fileText from "../assets/icons/file-text-line.svg";
 import search from "../assets/icons/search-line.svg";
 import globe from "../assets/icons/global-line.svg";
 import tools from "../assets/icons/tools-line.svg";
+
+export { Brand, Kubai };
 
 export type Route =
   | { name: "home" }
@@ -28,12 +30,51 @@ export type Route =
   | { name: "add" };
 export const nav = createNavStack<Route>([{ name: "home" }]);
 
+/** A Remix control icon, tinted by a token (`class` carries `tint-*`). */
 export function Icon(props: { src: any; class?: string }) {
-  return <Image src={props.src} class={`h-5 w-5 tint-foreground ${props.class ?? ""}`} />;
+  return <Image src={props.src} class={`h-5 w-5 ${props.class ?? "tint-foreground"}`} />;
 }
 
-export const AgentMark = (props: { agent: Agent }) => <Icon src={props.agent === "codex" ? codex : claude} class="h-6 w-6" />;
-export const HostMark = (props: { kind: string }) => <Icon src={props.kind === "server" || props.kind === "linux" ? server : macbook} class="h-6 w-6" />;
+export const Chevron = () => <Icon src={chevron} class="h-5 w-5 tint-placeholder" />;
+export const Spinner = (props: { class?: string }) => <Icon src={loader} class={`animate-spin ${props.class ?? "h-5 w-5 tint-muted-foreground"}`} />;
+
+/** The agent's mark, scaled 1.6× so it fills its 24 box (README, Icons). */
+export function AgentMark(props: { agent: Agent; size?: number }) {
+  const s = () => props.size ?? 24;
+  return (
+    <View style={{ width: s(), height: s() }} class="items-center justify-center">
+      <View style={{ position: "absolute", left: -s() * 0.3, top: -s() * 0.3 }}>
+        <Brand name={props.agent === "codex" ? "codex" : "claude"} size={s() * 1.6} />
+      </View>
+    </View>
+  );
+}
+
+/** A host's icon: 64 on the page background, 36 inside inset cards; the icon is a bit larger than its tile. */
+export function HostMark(props: { kind: string; size?: 64 | 36 }) {
+  const s = () => props.size ?? 36;
+  const name = (): KubaiName => (props.kind === "server" || props.kind === "linux" ? "server" : "laptop");
+  return (
+    <View style={{ width: s(), height: s() }} class="items-center justify-center">
+      <Kubai name={name()} size={s() === 64 ? 70 : 40} />
+    </View>
+  );
+}
+
+/** The icon of a route: the provider's mark when known, else the route type's Kubai icon. */
+export function RouteIcon(props: { route: Pick<HostRoute, "type" | "label">; size?: number }) {
+  const s = () => props.size ?? 28;
+  const brand = (): BrandName | null => {
+    const l = (props.route.label ?? "").toLowerCase();
+    if (l.includes("tailscale")) return "tailscale";
+    if (l.includes("wireguard")) return "wireguard";
+    if (l.includes("zerotier")) return "zerotier";
+    if (l.includes("cloudflare") || (props.route.type === "tunnel" && !l)) return "cloudflare";
+    return null;
+  };
+  const fallback = (): KubaiName => ({ lan: "router", private: "shield", tunnel: "link", public: "globe" } as const)[props.route.type];
+  return <If when={brand()} else={<Kubai name={fallback()} size={s()} />}>{(b) => <Brand name={b()} size={s()} />}</If>;
+}
 
 const TOOL_ICONS: Record<string, any> = { Bash: terminal, Edit: fileEdit, Write: fileEdit, MultiEdit: fileEdit, Read: fileText, Grep: search, Glob: search, WebFetch: globe, WebSearch: globe };
 export const toolIcon = (name?: string) => TOOL_ICONS[name ?? ""] ?? tools;
@@ -41,6 +82,10 @@ export const toolIcon = (name?: string) => TOOL_ICONS[name ?? ""] ?? tools;
 export const agentName = (a: Agent) => (a === "codex" ? "Codex" : "Claude");
 export const statusText = (s: Status, ended?: boolean) => t(ended ? "status.ended" : `status.${s}`);
 export const routeTypeText = (r: RouteType) => t(`route.${r}`);
+/** "Tailscale", "Local network": the provider when known, else the type. */
+export const routeTitle = (r: Pick<HostRoute, "type" | "label">) => (r.label && r.label !== "This computer" ? r.label : routeTypeText(r.type));
+export const routeAddress = (url: string) => url.replace(/^\w+:\/\//, "").replace(/\/$/, "");
+export const routeHost = (url: string) => routeAddress(url).split(/[/:]/)[0];
 
 /** "5m", "2h", "now" */
 export function ago(ms: number): string {
@@ -56,7 +101,7 @@ export function linkText(h: Host, l?: Link): string {
   if (!l || l.status === "connecting") return t("link.connecting");
   if (l.status === "online") {
     const r = h.routes.find((x) => x.url === l.route);
-    return `${t("link.online")} · ${r?.label || (r ? routeTypeText(r.type) : "")}`;
+    return r ? `${t("link.online")} · ${routeTitle(r)}` : t("link.online");
   }
   return `${t("link.offline")} · ${l.seen ? t("link.seen", { ago: ago(l.seen) }) : t("link.retrying")}`;
 }
@@ -74,104 +119,186 @@ export function permissionTitle(r: Request): string {
 export function describe(r: Request): string {
   const i = r.tool_input ?? {};
   if (r.kind === "question") return i.questions?.[0]?.question ?? "";
-  if (r.kind === "plan") return String(i.plan ?? "").split("\n").find((l: string) => l.trim()) ?? "";
+  if (r.kind === "plan") return String(i.plan ?? "").split("\n").find((l: string) => l.trim())?.replace(/^#+\s*/, "") ?? "";
   return i.command ?? i.file_path ?? i.url ?? i.description ?? i.pattern ?? JSON.stringify(i);
 }
 
 /** "Permission · Run a command", "Question · Which cookie path?" */
-export const requestLine = (r: Request) =>
-  `${t(`kind.${r.kind}`)} · ${r.kind === "permission" ? permissionTitle(r) : describe(r)}`;
+export const requestLine = (r: Request) => `${t(`kind.${r.kind}`)} · ${r.kind === "permission" ? permissionTitle(r) : describe(r)}`;
+export const requestIcon = (k: Request["kind"]): KubaiName => (k === "question" ? "circle-help" : k === "plan" ? "list-checks" : "key-round");
 
 export const shortPath = (p: string) => p.replace(/^\/(Users|home)\/[^/]+/, "~");
-
 export const hostLabel = (id: string, all: Host[]) => {
   const h = all.find((x) => x.id === id);
   return h ? hostName(h) : "";
 };
 
-export function Page(props: { title: string; subtitle?: string; right?: JSX.Element; testID?: string; children: JSX.Element }) {
-  const header = (
-    <View class="h-12 flex-row items-center gap-2 border-b border-border px-3">
-      <If when={nav.routes().length > 1}>
-        <View role="button" accessibilityLabel="Back" onPress={() => nav.pop()} class="active:opacity-60">
-          <Icon src={back} class="h-6 w-6" />
-        </View>
-      </If>
-      <View class="flex-1">
-        <Text class="line-clamp-1 text-[17px] font-semibold text-foreground">{props.title}</Text>
-        <If when={props.subtitle}>
-          <Text class="line-clamp-1 text-[12px] text-muted-foreground">{props.subtitle}</Text>
-        </If>
-      </View>
-      {props.right}
-    </View>
-  );
-  return (
-    <NavPage testID={props.testID} title={props.title} header={header} headerRight={props.right} class="flex-1 bg-background">
-      {props.children}
-    </NavPage>
-  );
-}
-
-/** A pressable capsule: `primary` filled, `danger` red, otherwise outlined. */
-export function Button(props: { label: string; onPress: () => void; primary?: boolean; danger?: boolean; disabled?: boolean; testID?: string; small?: boolean }) {
-  const tone = () => (props.primary ? "bg-primary border-primary" : props.danger ? "border-destructive" : "border-border");
-  const text = () => (props.primary ? "text-primary-foreground" : props.danger ? "text-destructive" : "text-foreground");
+/** A round glass button for navigation (back, hosts). */
+export function GlassButton(props: { onPress: () => void; label: string; testID?: string; children: JSX.Element }) {
   return (
     <View
       role="button"
       testID={props.testID}
       accessibilityLabel={props.label}
-      accessibilityState={{ disabled: !!props.disabled }}
-      onPress={() => !props.disabled && props.onPress()}
-      class={`items-center justify-center rounded-full border ${props.small ? "px-3 py-1" : "px-4 py-2"} active:opacity-60 ${tone()} ${props.disabled ? "opacity-40" : ""}`}
+      onPress={props.onPress}
+      class="h-11 w-11 items-center justify-center rounded-full border border-border bg-background shadow-sm active:opacity-60"
     >
-      <Text class={`${props.small ? "text-[13px]" : "text-[15px]"} font-medium ${text()}`}>{props.label}</Text>
+      {props.children}
+    </View>
+  );
+}
+
+export const BackButton = () => (
+  <GlassButton label={t("nav.back")} onPress={() => nav.pop()} testID="back">
+    <Icon src={back} class="h-6 w-6 tint-foreground" />
+  </GlassButton>
+);
+
+/**
+ * A pushed page: glass back button, a centered title (or a leading title and subtitle for a
+ * chat), and an optional trailing control. iOS and Android show their own header.
+ */
+export function Page(props: { title: string; subtitle?: string; right?: JSX.Element; large?: boolean; testID?: string; children: JSX.Element }) {
+  const header = (
+    <View class="h-14 flex-row items-center gap-3 px-4">
+      <BackButton />
+      <If
+        when={props.subtitle}
+        else={
+          <Text class="line-clamp-1 flex-1 text-center text-[17px] font-semibold text-foreground">{props.large ? "" : props.title}</Text>
+        }
+      >
+        <View class="flex-1">
+          <Text class="line-clamp-1 text-[15px] font-semibold text-foreground">{props.title}</Text>
+          <Text class="line-clamp-1 text-[12px] text-muted-foreground">{props.subtitle}</Text>
+        </View>
+      </If>
+      <View class="min-w-11 items-end">{props.right}</View>
+    </View>
+  );
+  return (
+    <NavPage testID={props.testID} title={props.large ? "" : props.title} header={header} headerRight={props.right} class="flex-1 bg-background">
+      <If when={props.large}>
+        <Text class="px-5 pb-2 pt-1 text-[34px] font-bold text-foreground">{props.title}</Text>
+      </If>
+      {props.children}
+    </NavPage>
+  );
+}
+
+/**
+ * Pill buttons: `primary` (ink, one per surface), outline (default), `plain` (text link),
+ * `danger`; `small` is the 36pt in-card size; `loading` shows a spinner and does nothing.
+ */
+export function Button(props: {
+  label: string;
+  onPress: () => void;
+  primary?: boolean;
+  plain?: boolean;
+  danger?: boolean;
+  disabled?: boolean;
+  loading?: boolean;
+  small?: boolean;
+  testID?: string;
+}) {
+  const off = () => props.disabled || props.loading;
+  const box = () =>
+    props.plain
+      ? ""
+      : props.primary
+        ? off()
+          ? "bg-secondary"
+          : "bg-primary"
+        : `border ${props.danger ? "border-destructive" : "border-border"}`;
+  const text = () =>
+    props.primary ? (off() ? "text-muted-foreground" : "text-primary-foreground") : props.danger ? "text-destructive" : "text-foreground";
+  return (
+    <View
+      role="button"
+      testID={props.testID}
+      accessibilityLabel={props.label}
+      accessibilityState={{ disabled: !!off() }}
+      onPress={() => !off() && props.onPress()}
+      class={`flex-row items-center justify-center gap-2 rounded-full ${props.small ? "h-9 px-5" : "h-[50px] px-5"} active:opacity-60 ${box()} ${props.disabled && !props.primary ? "opacity-40" : ""}`}
+    >
+      <If when={props.loading}>
+        <Spinner class="h-4 w-4 tint-muted-foreground" />
+      </If>
+      <Text class={`${props.small ? "text-[15px]" : "text-[17px] font-semibold"} ${text()}`}>{props.label}</Text>
     </View>
   );
 }
 
 export function StatusDot(props: { status: Status | "online" | "offline" | "connecting" }) {
   const color = () =>
-    props.status === "waiting" ? "bg-amber-500" : props.status === "working" ? "bg-blue-500" : props.status === "online" ? "bg-green-500" : "bg-neutral-400";
+    props.status === "waiting" ? "bg-attention" : props.status === "working" ? "bg-live" : props.status === "online" ? "bg-success" : "bg-idle";
   return <View class={`h-2 w-2 rounded-full ${color()}`} />;
 }
 
-export function Section(props: { title?: string; children: JSX.Element; footer?: string }) {
+/** The count of waiting requests: a small attention circle. */
+export const CountBadge = (props: { n: number }) => (
+  <View class="h-5 min-w-5 items-center justify-center rounded-full bg-attention px-1.5">
+    <Text class="text-[12px] font-semibold text-attention-foreground">{props.n}</Text>
+  </View>
+);
+
+/** A section: header above an inset card, footer below it. */
+export function Section(props: { title?: string; right?: JSX.Element; footer?: string; children: JSX.Element; testID?: string }) {
   return (
-    <View class="gap-1">
-      <If when={props.title}>
-        <Text class="px-5 pt-4 text-[13px] text-muted-foreground">{props.title}</Text>
+    <View class="gap-2 px-5" testID={props.testID}>
+      <If when={props.title || props.right}>
+        <View class="flex-row items-center px-4 pt-2">
+          <Text class="flex-1 text-[13px] font-semibold text-muted-foreground">{props.title ?? ""}</Text>
+          {props.right}
+        </View>
       </If>
-      {props.children}
+      <View class="overflow-hidden rounded-[22px] bg-secondary">{props.children}</View>
       <If when={props.footer}>
-        <Text class="px-5 text-[12px] text-muted-foreground">{props.footer}</Text>
+        <Text class="px-4 text-[13px] text-muted-foreground">{props.footer}</Text>
       </If>
     </View>
   );
 }
 
-/** A tappable row: title, detail under it, something on the right. */
-export function Row(props: { title: string; detail?: string; left?: JSX.Element; right?: JSX.Element; onPress?: () => void; testID?: string; danger?: boolean }) {
+/** A row in an inset card: leading icon, title and detail, something trailing; a hairline under all but the last. */
+export function Row(props: {
+  title: string;
+  detail?: string;
+  mono?: boolean;
+  left?: JSX.Element;
+  right?: JSX.Element;
+  value?: string;
+  chevron?: boolean;
+  onPress?: () => void;
+  testID?: string;
+  danger?: boolean;
+  last?: boolean;
+}) {
   return (
     <View
       role={props.onPress ? "button" : undefined}
       testID={props.testID}
       accessibilityLabel={props.title}
       onPress={props.onPress}
-      class={`min-h-12 flex-row items-center gap-3 px-5 py-2 ${props.onPress ? "active:bg-muted" : ""}`}
+      class={`min-h-12 flex-row items-center gap-3 px-4 py-3 ${props.onPress ? "active:bg-border" : ""}`}
     >
       {props.left}
-      <View class="flex-1">
-        <Text class={`line-clamp-1 text-[16px] ${props.danger ? "text-destructive" : "text-foreground"}`}>{props.title}</Text>
+      <View class="flex-1 gap-0.5">
+        <Text class={`line-clamp-1 text-[17px] ${props.danger ? "text-destructive" : "text-foreground"}`}>{props.title}</Text>
         <If when={props.detail}>
-          <Text class="line-clamp-1 text-[13px] text-muted-foreground">{props.detail}</Text>
+          <Text class={`line-clamp-1 text-[13px] text-muted-foreground ${props.mono ? "font-mono" : ""}`}>{props.detail}</Text>
         </If>
       </View>
+      <If when={props.value}>
+        <Text class="line-clamp-1 text-[17px] text-muted-foreground">{props.value}</Text>
+      </If>
       {props.right}
+      <If when={props.chevron}>
+        <Chevron />
+      </If>
+      <If when={!props.last}>
+        <View class={`absolute bottom-0 right-0 h-px bg-border ${props.left ? "left-16" : "left-4"}`} />
+      </If>
     </View>
   );
 }
-
-/** The online state of a host, for its marks. */
-export const hostStatus = (id: string) => links()[id]?.status ?? "connecting";

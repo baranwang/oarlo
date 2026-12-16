@@ -27,6 +27,21 @@ Oarlo 手机端（iPhone 优先，iOS 27 Liquid Glass）。名词见 [glossary.m
 - **线路自动同步。** 连上主机后，主机把它当前的线路列表发给设备。比如 Tailscale 地址变了、主机新加了一个域名，设备会自动更新，不用重新扫码。
 - **官方中转**（不想折腾网络的人可以零配置使用）v1 不做，但它会作为第五种线路类型加入，界面上预留了位置。
 
+### 2.1 连上私有网络（以 Tailscale 为例）
+
+这是整个产品里最重要的体验。原则：**Oarlo 只看能不能连通，不管用什么工具连通。** Figma「Mobile」页「连接 · 手机端」分区画了完整流程。
+
+- **用户不选协议。** 扫码后 App 并行测试二维码里的每条线路。确认配对页是一张检查清单（组件 RouteCheckRow），每行右侧只放一个符号或一个动作：加载圈 / 打勾 / 「连上…」/ 灰字「连不上」；原因写在副标题，不用红字。
+- **系统 VPN 和 App 内登录等价。** 手机上的 Tailscale App、Surge 等工具，只要让手机进了 Tailscale 网络，Oarlo 就直接用，副标题写「通过系统 VPN」。Oarlo 不判断具体是哪个工具（iOS 也看不到）。
+- **「连上…」打开同一个底部面板「连上 Tailscale 网络」**，两张卡片二选一，也可以「以后再说」：
+  1. 用手机上已有的工具：用户离开 App 去打开 Tailscale 或 Surge，回到 App 时自动重新检测。
+  2. 在 Oarlo 里登录：先说明会发生什么（以「Baran 的 iPhone」加入网络、不占用系统 VPN、只在 Oarlo 打开时在线），再走系统登录确认和 Tailscale 网页授权，加入后副标题写「通过 Oarlo 登录」。这是备用，不是默认。
+- **不阻塞配对。** 至少一条线路能连就可以配对；都连不上时主按钮变成「重新检测」。
+- **主机详情 · Tailscale**：「接入方式」写「系统 VPN」或「Oarlo 登录」；下面一行「在 Oarlo 里登录 Tailscale」作为备用入口。系统 VPN 没连上时自动用 Oarlo 的登录。
+- **在外面连不上时**，首页主机分组写「连不上」，横幅一句原因加「连上…」，打开的是同一个面板。
+- 措辞统一说「连上 Tailscale 网络」，不说「安装 Tailscale」。
+- 待实测：iOS 上 App 内 Tailscale（嵌入库）在后台的行为。
+
 ## 3. 信息架构
 
 ```
@@ -123,9 +138,14 @@ Oarlo 手机端（iPhone 优先，iOS 27 Liquid Glass）。名词见 [glossary.m
   - 地址不加密且不是局域网或私有网络地址时，直接拦下：「公网地址必须使用加密连接（https）。」
 - **扫到已经配对过的主机**：不新增，只更新它的线路，提示「已更新 MacBook Pro 的线路」。
 
-## 5. 视觉规则
+## 5. 视觉规则（v2）
 
-颜色、字体、圆角、间距、图标都以 Figma 为准（[Oarlo](https://www.figma.com/design/uOnvvjM944eMYlXYfHd0Nh/Untitled) 的 Foundations 和 Mobile 页），这里不重复写，免得两边不一致。实现时主题从 Figma 变量生成。
+- 黑白为主：主操作是 `primary` 墨色胶囊按钮。蓝色 `live` 只用于运行中提示和停止按钮；琥珀色 `attention` 只用于待处理的小圆点、数字和类型小字，不做整块底色。
+- 玻璃只用在悬浮的部件上：导航按钮、输入框、请求卡片、横幅。内容区是平的。
+- 只用 iOS 文字样式，最小 13pt。中文用苹方（PingFang SC），代码用 JetBrains Mono。
+- 圆角：浮动卡片 28，内嵌卡片 22，控件 14–16，按钮是全圆角胶囊。左右边距 20。
+- 颜色只用 Oarlo · Color 里的 token，token 全部引用 Tailwind 色板。
+- 图标：分界见 [README](README.md)。agent 标识和线路服务商用 Kubai 风格的品牌图标（Claude Code 用 Claude 星芒）。设计稿和实现都用 SVG：NSH 的 `Image` 可以直接导入 `.svg`，品牌图标自带颜色，不加 `tint-*`。以后接入新的 agent，先取官方矢量，再按 README 的方法重画和定大小。
 
 ## 6. 连不上时怎么说
 

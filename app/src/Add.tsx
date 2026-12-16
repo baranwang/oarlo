@@ -1,10 +1,16 @@
-// Adding a host: the first-run welcome, the "Add host" page, and the pairing steps
-// (confirm, connecting, error). docs/design/mobile.md §4.1, §4.6.
-import { Clipboard, signal, Text, View } from "nsh";
-import { AlertDialog, Input } from "nsh/base";
+// Adding a host: the first-run welcome, the "Add host" page, the pairing checklist and its
+// errors, and the "Connect to the Tailscale network" sheet. docs/design/mobile.md §2.1, §4.1, §4.6;
+// Figma Mobile "Onboarding" and "连接 · 手机端".
+import { Clipboard, Image, signal, Text, View } from "nsh";
+import { AlertDialog, Input, Sheet } from "nsh/base";
 import { t } from "nsh/i18n";
-import { confirmPairing, type PairError, pairing, parseLink, parseManual, type Route, startPairing, toast } from "./hosts";
-import { Button, nav, Page, routeTypeText } from "./ui";
+import {
+  type Check, checking, checkRoutes, confirmPairing, device, type PairError, pairing, parseLink, parseManual, reachable,
+  type Route, startPairing, tailscaleSheet, toast,
+} from "./hosts";
+import appIcon from "../assets/logo/appicon-static.svg";
+import check from "../assets/icons/check-line.svg";
+import { Brand, Button, Chevron, HostMark, Icon, Kubai, nav, Page, RouteIcon, routeHost, routeTitle, Section, Spinner } from "./ui";
 
 /** Opens a pairing link (from the camera, a paste or a tap). */
 export function openLink(text: string): boolean {
@@ -31,7 +37,7 @@ export function failureText(e: PairError, routes: Route[]): string {
   }
   const on = routes.filter((r) => !r.off);
   const far = on.find((r) => r.type === "tunnel" || r.type === "public");
-  if (far) return t("err.tunnel", { host: far.url.replace(/^\w+:\/\//, "").split(/[/:]/)[0] });
+  if (far) return t("err.tunnel", { host: routeHost(far.url) });
   if (on.length > 0 && on.every((r) => r.type === "private")) return t("err.private");
   return t("err.lan");
 }
@@ -40,8 +46,8 @@ export function failureText(e: PairError, routes: Route[]): string {
 function Ways(props: { onManual: () => void }) {
   const error = signal<string | null>(null);
   const scan = () =>
-    // shortcut: no in-app scanner yet (nsh-extra's Camera takes photos, not codes); the system camera opens the oarlo:// link.
-    void AlertDialog.show({ title: t("add.scan"), description: t("add.scan_how"), actions: [{ id: "ok", label: "OK", role: "cancel" }] });
+    // shortcut: no in-app scanner yet (nsh-extra's Camera takes photos, it doesn't read codes); the system camera opens the oarlo:// link.
+    void AlertDialog.show({ title: t("add.scan"), description: t("add.scan_how"), actions: [{ id: "ok", label: t("common.ok"), role: "cancel" }] });
   const paste = async () => {
     const text = (await Clipboard.readText().catch(() => null)) ?? "";
     error.set(openLink(text) ? null : t("add.paste_bad"));
@@ -50,9 +56,7 @@ function Ways(props: { onManual: () => void }) {
     <View class="gap-3">
       <Button label={t("add.scan")} primary onPress={scan} testID="scan" />
       <Button label={t("add.paste")} onPress={() => void paste()} testID="paste" />
-      <Text role="button" testID="manual" onPress={props.onManual} class="self-center py-2 text-[15px] text-primary active:opacity-60">
-        {t("add.manual")}
-      </Text>
+      <Button label={t("add.manual")} plain onPress={props.onManual} testID="manual" />
       <If when={error()}>{(e) => <Text class="text-center text-[13px] text-destructive">{e()}</Text>}</If>
     </View>
   );
@@ -69,52 +73,145 @@ function Manual() {
     startPairing(r);
   };
   return (
-    <View class="gap-3">
-      <View class="gap-1">
-        <Text class="text-[13px] text-muted-foreground">{t("add.address")}</Text>
-        <Input testID="address" value={address()} onChange={({ value }) => address.set(value)} autoCapitalize="none" autoCorrect={false} keyboardType="url" placeholder="192.168.1.20:7600" class="rounded-xl border border-border bg-card px-3 py-2 text-[16px] text-foreground" />
-        <Text class="text-[12px] text-muted-foreground">{t("add.address_help")}</Text>
+    <View class="gap-4">
+      <Section title={t("add.address")} footer={t("add.address_help")}>
+        <Input
+          testID="address"
+          value={address()}
+          onChange={({ value }) => address.set(value)}
+          autoCapitalize="none"
+          autoCorrect={false}
+          keyboardType="url"
+          placeholder="192.168.1.20:7600"
+          class="px-4 py-3 font-mono text-[17px] text-foreground"
+        />
+      </Section>
+      <Section title={t("add.code")} footer={t("add.code_help")}>
+        <Input
+          testID="code"
+          value={code()}
+          onChange={({ value }) => code.set(value)}
+          keyboardType="number-pad"
+          maxLength={6}
+          placeholder="123456"
+          class="px-4 py-3 text-center font-mono text-[28px] tracking-[0.3em] text-foreground"
+        />
+      </Section>
+      <If when={error()}>{(e) => <Text class="px-9 text-[13px] text-destructive">{e()}</Text>}</If>
+      <View class="px-5">
+        <Button label={t("add.continue")} primary disabled={!address().trim() || code().trim().length !== 6} onPress={submit} testID="continue" />
       </View>
-      <View class="gap-1">
-        <Text class="text-[13px] text-muted-foreground">{t("add.code")}</Text>
-        <Input testID="code" value={code()} onChange={({ value }) => code.set(value)} keyboardType="number-pad" maxLength={6} placeholder="123456" class="rounded-xl border border-border bg-card px-3 py-2 font-mono text-[16px] text-foreground" />
-        <Text class="text-[12px] text-muted-foreground">{t("add.code_help")}</Text>
-      </View>
-      <If when={error()}>{(e) => <Text class="text-[13px] text-destructive">{e()}</Text>}</If>
-      <Button label={t("add.continue")} primary disabled={!address().trim() || code().trim().length !== 6} onPress={submit} testID="continue" />
     </View>
   );
 }
 
-/** Confirm, connecting, error: shown over everything while `pairing()` is set. */
+/** One route on the confirm page: a spinner, a check, "Connect…" or "Can't connect". */
+function RouteCheckRow(props: { route: Route; check: Check; last: boolean }) {
+  const r = () => props.route;
+  const isPrivate = () => r().type === "private";
+  const detail = () => {
+    const c = props.check;
+    if (c === "ok") return isPrivate() ? `${routeHost(r().url)} · ${t("pair.via_vpn")}` : routeHost(r().url);
+    if (c === "checking") return routeHost(r().url);
+    if (c === "identity") return t("pair.not_this_host");
+    if (isPrivate()) return pairing()?.away ? t("pair.check_on_return") : t("pair.not_on_tailscale");
+    if (r().type === "lan") return t("pair.not_same_network");
+    return t("pair.no_answer");
+  };
+  return (
+    <View testID={`check-${r().url}`} class="flex-row items-center gap-3 px-4 py-3">
+      <View class="h-9 w-9 items-center justify-center">
+        <RouteIcon route={r()} size={40} />
+      </View>
+      <View class="flex-1 gap-0.5">
+        <Text class="text-[17px] text-foreground">{routeTitle(r())}</Text>
+        <Text class="line-clamp-1 text-[13px] text-muted-foreground">{detail()}</Text>
+      </View>
+      <If when={props.check === "checking"}>
+        <Spinner />
+      </If>
+      <If when={props.check === "ok"}>
+        <Icon src={check} class="h-[22px] w-[22px] tint-success" />
+      </If>
+      <If when={props.check === "fail" || props.check === "identity"}>
+        <If when={isPrivate() && props.check === "fail"} else={<Text class="text-[15px] text-muted-foreground">{t("pair.cant_connect")}</Text>}>
+          <Button small label={t("pair.connect")} onPress={() => tailscaleSheet.set({ host: pairing()?.invite.name || t("pair.this_host") })} testID="connect-tailscale" />
+        </If>
+      </If>
+      <If when={!props.last}>
+        <View class="absolute bottom-0 left-16 right-0 h-px bg-border" />
+      </If>
+    </View>
+  );
+}
+
+/** Confirm (the route checklist), connecting, error: shown over everything while `pairing()` is set. */
 export function Pairing() {
   const p = () => pairing()!;
   const name = () => p().invite.name || t("pair.this_host");
-  const routes = () => [...new Set(p().invite.routes.map((r) => r.label || routeTypeText(r.type)))].join(" · ");
+  const kind = () => ({ mac: "Mac", linux: "Linux", server: t("pair.kind_server"), windows: "Windows" } as Record<string, string>)[p().invite.kind ?? ""] ?? "";
+  const none = () => !checking() && reachable().length === 0;
   const done = (id: string | null) => {
     if (id) nav.popToRoot();
   };
+  const footer = () =>
+    checking()
+      ? undefined
+      : none()
+        ? t("pair.need_one")
+        : p().invite.routes.some((r) => r.type === "private" && p().checks[r.url] === "fail")
+          ? t("pair.tailscale_later")
+          : undefined;
   return (
-    <View testID="pairing" class="flex-1 justify-center gap-4 bg-background p-6">
-      <If when={p().stage === "confirm"}>
-        <Text class="text-center text-[22px] font-semibold text-foreground">{t("pair.confirm", { name: name() })}</Text>
-        <Text class="text-center text-[15px] text-muted-foreground">{t("pair.routes", { routes: routes() })}</Text>
-        <Button label={t("pair.pair")} primary onPress={() => void confirmPairing().then(done)} testID="confirm-pair" />
-        <Button label={t("pair.cancel")} onPress={() => pairing.set(null)} testID="cancel-pair" />
-      </If>
-      <If when={p().stage === "connecting"}>
-        <Text class="text-center text-[17px] text-foreground">{t("pair.connecting", { name: name() })}</Text>
-        <Text class="text-center font-mono text-[12px] text-muted-foreground">{p().trying ?? ""}</Text>
+    <View testID="pairing" class="flex-1 bg-background" style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
+      <If when={p().stage !== "error"}>
+        <View class="flex-1 gap-8 pt-24">
+          <View class="items-center gap-1 px-5">
+            <HostMark kind={p().invite.kind ?? "mac"} size={64} />
+            <Text class="mt-3 text-center text-[22px] font-semibold text-foreground">{t("pair.confirm", { name: name() })}</Text>
+            <If when={kind()}>
+              <Text class="text-[15px] text-muted-foreground">{kind()}</Text>
+            </If>
+          </View>
+          <Section title={t("detail.routes")} footer={footer()}>
+            <Each of={p().invite.routes} key={(r) => r.url}>
+              {(r, i) => <RouteCheckRow route={r()} check={p().checks[r().url] ?? "checking"} last={i() === p().invite.routes.length - 1} />}
+            </Each>
+          </Section>
+        </View>
+        <View class="gap-3 px-5 pb-4">
+          <If
+            when={none()}
+            else={
+              <Button
+                label={checking() ? t("pair.checking") : p().stage === "connecting" ? t("pair.connecting", { name: name() }) : t("pair.pair")}
+                primary
+                disabled={checking()}
+                loading={p().stage === "connecting"}
+                onPress={() => void confirmPairing().then(done)}
+                testID="confirm-pair"
+              />
+            }
+          >
+            <Button label={t("pair.check_again")} primary onPress={() => void checkRoutes()} testID="check-again" />
+          </If>
+          <Button label={t("pair.cancel")} onPress={() => pairing.set(null)} testID="cancel-pair" />
+        </View>
       </If>
       <If when={p().stage === "error"}>
-        <Text class="text-center text-[22px] font-semibold text-foreground">
-          {p().error === "identity" ? t("err.identity_title") : t("pair.cant_reach", { name: name() })}
-        </Text>
-        <Text testID="pair-error" class="text-center text-[15px] text-muted-foreground">
-          {p().error === "identity" ? t("err.identity_body") : failureText(p().error!, p().invite.routes)}
-        </Text>
-        <Button label={t("pair.retry")} primary onPress={() => void confirmPairing().then(done)} testID="retry-pair" />
-        <Button label={t("pair.other_way")} onPress={() => pairing.set(null)} testID="other-way" />
+        <View class="flex-1 items-center justify-center gap-3 px-8">
+          <Kubai name={p().error === "bad_code" ? "keyboard" : p().error === "identity" ? "shield-alert" : "wifi-off"} size={64} />
+          <Text class="text-center text-[22px] font-semibold text-foreground">
+            {p().error === "identity" ? t("err.identity_title") : p().error === "bad_code" ? t("err.bad_code_title") : t("pair.cant_reach", { name: name() })}
+          </Text>
+          <Text testID="pair-error" class="text-center text-[15px] text-muted-foreground">
+            {p().error === "identity" ? t("err.identity_body") : failureText(p().error!, p().invite.routes)}
+          </Text>
+        </View>
+        <View class="gap-3 px-5 pb-4">
+          <Button label={t("pair.retry")} primary onPress={() => void checkRoutes()} testID="retry-pair" />
+          <Button label={t("pair.other_way")} onPress={() => pairing.set(null)} testID="other-way" />
+        </View>
       </If>
     </View>
   );
@@ -124,18 +221,29 @@ export function Pairing() {
 export function Welcome() {
   const manual = signal(false);
   return (
-    <View testID="welcome" class="flex-1 justify-center gap-6 bg-background p-6">
-      <View class="gap-2">
-        <Text class="text-center text-[34px] font-bold text-foreground">{t("app.title")}</Text>
-        <Text class="text-center text-[17px] text-muted-foreground">{t("welcome.intro")}</Text>
-      </View>
-      <If when={manual()} else={<Ways onManual={() => manual.set(true)} />}>
+    <View testID="welcome" class="flex-1 bg-background" style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
+      <If
+        when={manual()}
+        else={
+          <>
+            <View class="flex-1 gap-2 px-5 pt-32">
+              <Image src={appIcon} accessibilityLabel="Oarlo" style={{ width: 64, height: 64 }} />
+              <Text class="mt-4 text-[34px] font-bold text-foreground">{t("app.title")}</Text>
+              <Text class="text-[17px] text-muted-foreground">{t("welcome.intro")}</Text>
+            </View>
+            <View class="gap-3 px-5 pb-4">
+              <Text class="text-center text-[13px] text-muted-foreground">{t("welcome.hint")}</Text>
+              <Ways onManual={() => manual.set(true)} />
+            </View>
+          </>
+        }
+      >
+        <View class="h-14 flex-row items-center px-4">
+          <Button label={t("pair.other_way")} plain small onPress={() => manual.set(false)} />
+        </View>
+        <Text class="px-5 pb-4 text-[34px] font-bold text-foreground">{t("add.manual")}</Text>
         <Manual />
-        <Text role="button" onPress={() => manual.set(false)} class="self-center py-2 text-[15px] text-primary active:opacity-60">
-          {t("pair.other_way")}
-        </Text>
       </If>
-      <Text class="text-center text-[13px] text-muted-foreground">{t("welcome.hint")}</Text>
     </View>
   );
 }
@@ -144,13 +252,73 @@ export function Welcome() {
 export function AddHost() {
   const manual = signal(false);
   return (
-    <Page title={t("add.title")} testID="add-host">
-      <View class="gap-6 p-5">
-        <Text class="text-[15px] text-muted-foreground">{t("add.hint")}</Text>
-        <If when={manual()} else={<Ways onManual={() => manual.set(true)} />}>
+    <Page title={manual() ? t("add.manual") : t("add.title")} large testID="add-host">
+      <View class="gap-6 pt-2">
+        <Text class="px-5 text-[15px] text-muted-foreground">{t("add.hint")}</Text>
+        <If when={manual()} else={<View class="px-5"><Ways onManual={() => manual.set(true)} /></View>}>
           <Manual />
         </If>
       </View>
     </Page>
+  );
+}
+
+/** A choice in the Tailscale sheet: an icon, a title, what it means, a chevron. */
+function Choice(props: { icon: any; title: string; detail: string; onPress: () => void; testID: string }) {
+  return (
+    <View role="button" testID={props.testID} accessibilityLabel={props.title} onPress={props.onPress} class="flex-row items-center gap-3 rounded-[22px] bg-secondary px-4 py-4 active:opacity-70">
+      {props.icon}
+      <View class="flex-1 gap-0.5">
+        <Text class="text-[17px] text-foreground">{props.title}</Text>
+        <Text class="text-[13px] text-muted-foreground">{props.detail}</Text>
+      </View>
+      <Chevron />
+    </View>
+  );
+}
+
+/**
+ * "Connect to the Tailscale network": the same sheet from the confirm page, the home banner
+ * and a host's Tailscale route. Oarlo doesn't care which tool connects the phone, only that
+ * the route answers; coming back to the app checks again.
+ */
+export function TailscaleSheet() {
+  const step = signal<"choose" | "signin">("choose");
+  const close = () => {
+    tailscaleSheet.set(null);
+    step.set("choose");
+  };
+  const useTool = () => {
+    pairing.update((p) => (p ? { ...p, away: true } : p));
+    close();
+  };
+  const signIn = () =>
+    // Not built yet: Oarlo's own Tailscale node (an embedded tsnet) — see the PR's open items.
+    void AlertDialog.show({ title: t("ts.signin_unavailable_title"), description: t("ts.signin_unavailable"), actions: [{ id: "ok", label: t("common.ok"), role: "cancel" }] });
+  return (
+    <Sheet open={!!tailscaleSheet()} side="bottom" grabber onOpenChange={({ open }) => !open && close()} popupClass="rounded-t-[28px] bg-background">
+      <View testID="tailscale-sheet" class="gap-3 px-5 pb-8 pt-4" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
+        <If when={step() === "choose"}>
+          <Text class="text-center text-[20px] font-semibold text-foreground">{t("ts.title")}</Text>
+          <Text class="pb-2 text-center text-[13px] text-muted-foreground">{t("ts.why", { host: tailscaleSheet()?.host ?? "" })}</Text>
+          <Choice icon={<Kubai name="shield" />} title={t("ts.use_tool")} detail={t("ts.use_tool_detail")} onPress={useTool} testID="ts-use-tool" />
+          <Choice icon={<Brand name="tailscale" />} title={t("ts.signin")} detail={t("ts.signin_detail")} onPress={() => step.set("signin")} testID="ts-signin" />
+          <Button label={t("ts.later")} plain onPress={close} testID="ts-later" />
+        </If>
+        <If when={step() === "signin"}>
+          <View class="items-center pb-2">
+            <Brand name="tailscale" size={64} />
+          </View>
+          <Text class="text-center text-[22px] font-semibold text-foreground">{t("ts.signin")}</Text>
+          <View class="gap-2 pb-2">
+            <Text class="text-[15px] text-foreground">• {t("ts.signin_point1", { device: device()?.name ?? "" })}</Text>
+            <Text class="text-[15px] text-foreground">• {t("ts.signin_point2")}</Text>
+            <Text class="text-[15px] text-foreground">• {t("ts.signin_point3")}</Text>
+          </View>
+          <Button label={t("ts.signin_button")} primary onPress={signIn} testID="ts-signin-button" />
+          <Button label={t("pair.cancel")} plain onPress={() => step.set("choose")} />
+        </If>
+      </View>
+    </Sheet>
   );
 }

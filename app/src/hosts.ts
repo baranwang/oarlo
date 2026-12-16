@@ -392,6 +392,8 @@ export function testRoute(id: string, url: string): Promise<boolean> {
 /** What a pairing link or a typed address gives: routes to try and a code. */
 export type Invite = { id?: string; name?: string; kind?: string; code: string; routes: Route[] };
 export type PairError = Failure | "bad_code" | "insecure" | "bad_address";
+/** A route's check before pairing (docs/design/mobile.md §2.1). */
+export type Check = "checking" | "ok" | "fail" | "identity";
 
 const PRIVATE_V4 = [/^10\./, /^192\.168\./, /^172\.(1[6-9]|2\d|3[01])\./, /^169\.254\./, /^127\./];
 const TAILSCALE = /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./;
@@ -406,6 +408,14 @@ export function classify(url: string): RouteType {
   return "public";
 }
 
+/** The provider a route's address shows, when it shows one. */
+export function providerOf(url: string): string | null {
+  const host = url.replace(/^\w+:\/\//, "").split(/[/:?]/)[0];
+  return TAILSCALE.test(host) || /\.ts\.net$/i.test(host) ? "Tailscale" : null;
+}
+
+const routeOf = (url: string, manual?: boolean): Route => ({ type: classify(url), url, label: providerOf(url), ...(manual ? { manual } : {}) });
+
 /** `oarlo://pair?h=<id>&n=<name>&k=<kind>&c=<code>&r=<route>…`, as `oarlo pair` shows it. */
 export function parseLink(text: string): Invite | null {
   const s = text.trim();
@@ -414,7 +424,7 @@ export function parseLink(text: string): Invite | null {
   const code = q.get("c");
   const routes = q.getAll("r").filter((u) => /^wss?:\/\//.test(u));
   if (!code || routes.length === 0) return null;
-  return { id: q.get("h") ?? undefined, name: q.get("n") ?? undefined, kind: q.get("k") ?? undefined, code, routes: routes.map((url) => ({ type: classify(url), url })) };
+  return { id: q.get("h") ?? undefined, name: q.get("n") ?? undefined, kind: q.get("k") ?? undefined, code, routes: routes.map((u) => routeOf(u)) };
 }
 
 /**
@@ -433,10 +443,17 @@ export function parseManual(address: string, code: string): Invite | PairError {
   const type = classify(a);
   if (a.startsWith("ws://") && (type === "public" || type === "tunnel")) return "insecure";
   if (!/^\d{6}$/.test(code.trim())) return "bad_code";
-  return { code: code.trim(), routes: [{ type, url: a, manual: true }] };
+  return { code: code.trim(), routes: [routeOf(a, true)] };
 }
 
-export const pairing = signal<{ invite: Invite; stage: "confirm" | "connecting" | "error"; error?: PairError; trying?: string } | null>(null);
+export const pairing = signal<{
+  invite: Invite;
+  stage: "confirm" | "connecting" | "error";
+  checks: Record<string, Check>;
+  error?: PairError;
+  /** The user left to turn on Tailscale or Surge: check again when the app comes back. */
+  away?: boolean;
+} | null>(null);
 
 /** Starts adding a host; a host already paired only gets its routes updated. Returns its name when it was. */
 export function startPairing(invite: Invite): string | null {
@@ -447,17 +464,69 @@ export function startPairing(invite: Invite): string | null {
     pairing.set(null);
     return hostName(known);
   }
-  pairing.set({ invite, stage: "confirm" });
+  pairing.set({ invite, stage: "confirm", checks: {} });
+  void checkRoutes();
   return null;
 }
 
-/** Pairs over the first route that works; resolves the new host's id. */
+/** Opens a route and waits for the host's hello: is this the host, and can it be reached? */
+export function probe(url: string, id?: string): Promise<Exclude<Check, "checking">> {
+  return new Promise((resolve) => {
+    let s: WebSocket;
+    try {
+      s = new WebSocket(url);
+    } catch {
+      return resolve("fail");
+    }
+    let done = false;
+    const finish = (r: Exclude<Check, "checking">) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      try {
+        s.close();
+      } catch {}
+      resolve(r);
+    };
+    const timer = setTimeout(() => finish("fail"), 5000);
+    s.onmessage = (e) => {
+      const m = JSON.parse(String(e.data));
+      finish(m.type !== "hello" ? "fail" : id && m.host?.id !== id ? "identity" : "ok");
+    };
+    s.onerror = () => finish("fail");
+    s.onclose = () => finish("fail");
+  });
+}
+
+/** Checks every route of the invite at once (the confirm page's checklist). */
+export async function checkRoutes() {
+  const p = pairing();
+  if (!p) return;
+  const all = Object.fromEntries(p.invite.routes.map((r) => [r.url, "checking" as Check]));
+  pairing.set({ ...p, stage: "confirm", checks: all, away: false, error: undefined });
+  await Promise.all(
+    p.invite.routes.map(async (r) => {
+      const res = await probe(r.url, p.invite.id);
+      pairing.update((q) => (q && q.invite === p.invite ? { ...q, checks: { ...q.checks, [r.url]: res } } : q));
+    }),
+  );
+}
+
+export const checking = () => Object.values(pairing()?.checks ?? {}).some((c) => c === "checking");
+export const reachable = () => (pairing()?.invite.routes ?? []).filter((r) => pairing()?.checks[r.url] === "ok");
+
+/** Pairs over the first route that answered; resolves the new host's id. */
 export async function confirmPairing(): Promise<string | null> {
   const p = pairing();
   if (!p) return null;
+  if (Object.values(p.checks).includes("identity")) {
+    pairing.set({ ...p, stage: "error", error: "identity" });
+    return null;
+  }
+  const order = [...reachable(), ...p.invite.routes.filter((r) => p.checks[r.url] !== "ok")];
   let last: PairError = "unreachable";
-  for (const r of p.invite.routes) {
-    pairing.set({ ...p, stage: "connecting", trying: r.url });
+  for (const r of order) {
+    pairing.set({ ...p, stage: "connecting" });
     const res = await pairOver(r.url, p.invite);
     if (typeof res !== "string") {
       const host: Host = { ...res.host, token: res.token, paired_at: Date.now(), routes: mergeRoutes(p.invite.routes, res.host.routes ?? []) };
@@ -507,3 +576,12 @@ function pairOver(url: string, invite: Invite): Promise<{ token: string; host: H
     s.onclose = () => finish("unreachable");
   });
 }
+
+/** Back in the app after turning on Tailscale or Surge: check the routes again. */
+export function resumed() {
+  if (pairing()?.away) void checkRoutes();
+  retryAll();
+}
+
+/** The Tailscale sheet ("连上 Tailscale 网络"): open for a host name, or for the pairing in progress. */
+export const tailscaleSheet = signal<{ host: string } | null>(null);

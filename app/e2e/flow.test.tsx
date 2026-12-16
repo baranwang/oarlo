@@ -14,6 +14,7 @@ test("the phone flow against two live hosts", async () => {
   await app.waitFor("id:welcome");
   await app.openWithUrl(c.url);
   await app.waitFor('text:Pair with "Host A"?');
+  await app.waitFor("role:button[Pair]");
   await app.press("id:confirm-pair");
   await app.waitFor("text:Fix the login bug", { timeout: 10000 });
 
@@ -25,6 +26,7 @@ test("the phone flow against two live hosts", async () => {
   await app.type("id:code", c.b.code);
   await app.press("id:continue");
   await app.waitFor('text:Pair with "this host"?');
+  await app.waitFor("role:button[Pair]");
   await app.press("id:confirm-pair");
   await app.waitFor("id:home", { timeout: 10000 });
 
@@ -43,7 +45,7 @@ test("the phone flow against two live hosts", async () => {
   await app.waitFor("text:/Earlier reply from/");
   await app.waitFor("text:Run a command");
   expect(app.shows("text:npm test")).toBe(true);
-  expect(app.shows("text:1 of 3")).toBe(true);
+  expect(app.shows("text:· 1 of 3")).toBe(true);
   // Hidden, it leaves a chip that brings it back.
   await app.press("id:hide-request");
   await app.press("id:request-chip");
@@ -64,9 +66,9 @@ test("the phone flow against two live hosts", async () => {
   expect(app.shows("text:Couldn't stop the agent")).toBe(false);
 
   // The host pages: B's details and routes, then removing B.
-  await app.press("role:button[Back] >> nth=0");
+  await app.press("id:back >> nth=0");
   await app.press("id:hosts");
-  await app.waitFor("text:/Online · This computer/");
+  await app.waitFor("text:/Online · Local network/");
   await app.press(`id:host-${ids[1]}`);
   await app.waitFor("id:host-detail");
   expect(app.shows("text:Routes")).toBe(true);

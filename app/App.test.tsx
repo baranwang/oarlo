@@ -54,15 +54,23 @@ test("merging drops items already shown", () => {
   expect(merge(a, [{ role: "user", text: "hi", uuid: "1" }, { role: "assistant", text: "yo", uuid: "2" }]).length).toBe(2);
 });
 
-test("a link to a host that can't be reached ends on the error page", async () => {
+test("a link to a host that can't be reached shows why, and offers to check again", async () => {
   const app = await open("./App.tsx", { locale: "en-US" });
   await app.waitFor("id:welcome");
-  await app.openWithUrl("oarlo://pair?h=abc&n=Desk&k=mac&c=123456&r=ws%3A%2F%2F127.0.0.1%3A9");
+  await app.openWithUrl("oarlo://pair?h=abc&n=Desk&k=mac&c=123456&r=ws%3A%2F%2F127.0.0.1%3A9&r=ws%3A%2F%2F100.64.0.9%3A9");
   await app.waitFor('text:Pair with "Desk"?');
-  await app.press("id:confirm-pair");
-  await app.waitFor("text:Can't reach Desk", { timeout: 15000 });
-  expect(app.shows("text:You're not on the same network as this host.")).toBe(true);
-  await app.press("id:other-way");
+  await app.waitFor("role:button[Check again]", { timeout: 15000 });
+  expect(app.shows("text:Not on the same network")).toBe(true);
+  expect(app.shows("text:At least one route must connect before you can pair.")).toBe(true);
+  // The Tailscale route offers the sheet instead of "Can't connect".
+  await app.press("id:connect-tailscale");
+  await app.waitFor("text:Connect to the Tailscale network");
+  await app.press("id:ts-signin");
+  await app.press("id:ts-signin-button");
+  expect(app.dialogs().at(-1)).toMatchObject({ title: "Not available yet" });
+  await app.press("role:button[Cancel] >> nth=0");
+  await app.press("id:ts-later");
+  await app.press("id:cancel-pair");
   await app.waitFor("id:welcome");
   expect(app.storage().hosts).toBe(undefined);
 });

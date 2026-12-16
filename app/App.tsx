@@ -1,17 +1,25 @@
-import { effect, mount, Text, UrlScheme, View } from "nsh";
+import { effect, lifecycle, mount, Text, UrlScheme, View } from "nsh";
 import { NavStack } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Window } from "nsh/desktop";
-import { AddHost, openLink, Pairing, Welcome } from "./src/Add";
+import { AddHost, openLink, Pairing, TailscaleSheet, Welcome } from "./src/Add";
 import { Chat } from "./src/Chat";
 import { Home } from "./src/Home";
 import { HostDetail, Hosts, RouteDetail } from "./src/HostPages";
-import { banner, hostById, hostName, hosts, load, loaded, pairing, sessions, toast } from "./src/hosts";
-import { nav, permissionTitle, describe } from "./src/ui";
+import { banner, hostById, hostName, hosts, load, loaded, pairing, resumed, sessions, toast } from "./src/hosts";
+import { describe, Kubai, nav, permissionTitle, requestIcon } from "./src/ui";
 
 // `oarlo pair` shows a QR code of an `oarlo://pair?...` link; the camera opens it here.
 UrlScheme.on("open", ({ url }) => void openLink(url));
 void load(t("device.default"));
+
+// Back from turning on Tailscale or Surge (or any trip away): check the routes again.
+let wasAway = false;
+effect(() => {
+  const now = lifecycle();
+  if (now === "active" && wasAway) resumed();
+  wasAway = now !== "active";
+});
 
 // Banners and toasts leave on their own.
 effect(() => {
@@ -40,13 +48,16 @@ function Banner() {
           nav.push({ name: "chat", host: b().host, id: b().session_id });
           banner.set(null);
         }}
-        class="absolute left-3 right-3 rounded-2xl border border-border bg-card px-4 py-3 active:opacity-80"
+        class="absolute left-3 right-3 flex-row items-center gap-3 rounded-[28px] border border-border bg-background px-4 py-3 shadow-lg active:opacity-80"
         style={{ top: 48 }}
       >
-        <Text class="line-clamp-2 text-[15px] text-foreground">
-          {hostById(b().host) ? hostName(hostById(b().host)!) : ""} · {t("banner.text", { kind: t(`kind.${b().kind}`), title: what() })}
-        </Text>
-        <Text class="line-clamp-1 text-[13px] text-muted-foreground">{sessions()[b().host]?.[b().session_id]?.title ?? ""}</Text>
+        <Kubai name={requestIcon(b().kind)} size={28} />
+        <View class="flex-1">
+          <Text class="line-clamp-2 text-[15px] font-semibold text-foreground">
+            {hostById(b().host) ? hostName(hostById(b().host)!) : ""} · {t("banner.text", { kind: t(`kind.${b().kind}`), title: what() })}
+          </Text>
+          <Text class="line-clamp-1 text-[13px] text-muted-foreground">{sessions()[b().host]?.[b().session_id]?.title ?? ""}</Text>
+        </View>
       </View>
     </If>
   );
@@ -83,6 +94,7 @@ function App() {
           <Pairing />
         </If>
       </If>
+      <TailscaleSheet />
       <If when={banner()}>
         <Banner />
       </If>
