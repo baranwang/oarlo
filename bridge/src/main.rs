@@ -1,4 +1,4 @@
-use oarlo_bridge::{daemon, hook, ipc, server};
+use oarlo::{daemon, hook, ipc, server};
 use serde_json::{Map, Value, json};
 use std::{
     io::{BufRead, BufReader, Write},
@@ -7,7 +7,7 @@ use std::{
     process::{Command, exit},
 };
 
-const USAGE: &str = "usage: oarlo-bridge <command>
+const USAGE: &str = "usage: oarlo <command>
   daemon                           run the bridge daemon (Claude, Codex and the phone server)
   pair                             show the QR code and address the phone app connects with
   codex-desktop [--force]          relaunch the ChatGPT desktop app on the shared Codex
@@ -32,7 +32,7 @@ const USAGE: &str = "usage: oarlo-bridge <command>
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if let Err(e) = run(&args) {
-        eprintln!("oarlo-bridge: {e}");
+        eprintln!("oarlo: {e}");
         exit(1);
     }
 }
@@ -94,7 +94,7 @@ fn run(args: &[String]) -> Result<(), String> {
 }
 
 fn daemon_error(e: std::io::Error) -> String {
-    format!("cannot reach the daemon ({e}); start it with `oarlo-bridge daemon`")
+    format!("cannot reach the daemon ({e}); start it with `oarlo daemon`")
 }
 
 fn call(req: Value) -> Result<(), String> {
@@ -126,10 +126,10 @@ fn flag<'a>(args: &'a [String], name: &str) -> Result<Option<&'a str>, String> {
     }
 }
 
-/// The plugin's hooks run `$HOME/.oarlo/bin/oarlo-bridge` (and do nothing without it).
+/// The plugin's hooks run `$HOME/.oarlo/bin/oarlo` (and do nothing without it).
 fn bin_link() -> Result<PathBuf, String> {
     let home = std::env::var_os("HOME").ok_or("HOME is not set")?;
-    Ok(PathBuf::from(home).join(".oarlo/bin/oarlo-bridge"))
+    Ok(PathBuf::from(home).join(".oarlo/bin/oarlo"))
 }
 
 fn claude(config_dir: Option<&str>, args: &[&str]) -> Result<(), String> {
@@ -182,7 +182,7 @@ fn install(args: &[String]) -> Result<(), String> {
         ],
     )?;
     println!(
-        "Start `oarlo-bridge daemon`, then open a new Claude session: running sessions load the plugin on their next start."
+        "Start `oarlo daemon`, then open a new Claude session: running sessions load the plugin on their next start."
     );
     Ok(())
 }

@@ -1,5 +1,5 @@
 //! The phone's WebSocket server: token check, snapshot, requests with `rid`, live events.
-use oarlo_bridge::{daemon, hook};
+use oarlo::{daemon, hook};
 use serde_json::{Value, json};
 use std::{fs, net::TcpListener, os::unix::net::UnixStream, thread, time::Duration};
 use tungstenite::{Message, connect};

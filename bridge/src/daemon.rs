@@ -384,8 +384,8 @@ pub fn serve(sock: &Path, opts: Options) -> io::Result<()> {
         let token = server::token(&home)?;
         for addr in opts.listen {
             match server::listen(state.clone(), addr, token.clone()) {
-                Ok(()) => eprintln!("oarlo-bridge: phone server on ws://{addr}"),
-                Err(e) => eprintln!("oarlo-bridge: cannot listen on {addr}: {e}"),
+                Ok(()) => eprintln!("oarlo: phone server on ws://{addr}"),
+                Err(e) => eprintln!("oarlo: cannot listen on {addr}: {e}"),
             }
         }
     }

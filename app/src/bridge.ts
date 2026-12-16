@@ -56,7 +56,7 @@ export const chats = signal<Record<string, Item[]>>({});
 
 /**
  * The bridge address from what the user pasted or a link opened: `ws(s)://host:port/?token=…`
- * as `oarlo-bridge pair` prints it, or `oarlo://pair?url=<that address>`.
+ * as `oarlo pair` prints it, or `oarlo://pair?url=<that address>`.
  */
 export function parseAddress(text: string): string | null {
   let s = text.trim();

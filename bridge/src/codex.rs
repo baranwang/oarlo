@@ -111,7 +111,7 @@ pub fn run(st: &Shared, sock: &Path) {
         if let Ok(stream) = UnixStream::connect(sock) {
             {
                 if let Err(e) = session(st, stream) {
-                    eprintln!("oarlo-bridge: Codex connection ended: {e}");
+                    eprintln!("oarlo: Codex connection ended: {e}");
                 }
                 let mut g = st.lock().unwrap();
                 g.codex = None;
@@ -185,9 +185,9 @@ fn status_of(s: &Value) -> &'static str {
 /// Handshake, then: find loaded threads, subscribe to each (a thread with no turn yet
 /// cannot be resumed, so that is retried), until the connection drops.
 fn poll(st: &Shared, conn: &Arc<Conn>) {
-    let init = json!({"clientInfo": {"name": "oarlo_bridge", "title": "Oarlo Bridge", "version": env!("CARGO_PKG_VERSION")}});
+    let init = json!({"clientInfo": {"name": "oarlo", "title": "Oarlo Bridge", "version": env!("CARGO_PKG_VERSION")}});
     if let Err(e) = conn.call("initialize", init) {
-        eprintln!("oarlo-bridge: Codex initialize failed: {e}");
+        eprintln!("oarlo: Codex initialize failed: {e}");
         return;
     }
     conn.notify("initialized", json!({}));

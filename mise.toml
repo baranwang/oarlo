@@ -4,7 +4,7 @@ rust = "1.98.1"
 
 [tasks.bridge]
 description = "Run the bridge daemon"
-run = "cargo run -p oarlo-bridge -- daemon"
+run = "cargo run -p oarlo -- daemon"
 
 [tasks.app]
 description = "Run the phone app on the iOS simulator"

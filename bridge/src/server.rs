@@ -1,6 +1,6 @@
 //! The phone's connection: a WebSocket server on localhost and on this machine's
 //! Tailscale addresses (never the LAN or 0.0.0.0). The phone presents a token,
-//! `ws://<host>:7600/?token=<token>`, that `oarlo-bridge pair` prints.
+//! `ws://<host>:7600/?token=<token>`, that `oarlo pair` prints.
 //!
 //! Protocol: on connect the phone gets the current sessions and open requests as
 //! events, then every event as it happens (`session`, `session_end`, `message`,

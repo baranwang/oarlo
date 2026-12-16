@@ -1,5 +1,5 @@
 //! The Codex adapter against a scripted stand-in for the Codex app-server.
-use oarlo_bridge::{daemon, ipc};
+use oarlo::{daemon, ipc};
 use serde_json::{Value, json};
 use std::{
     os::unix::net::{UnixListener, UnixStream},

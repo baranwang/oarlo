@@ -4,8 +4,8 @@
 # Usage: scripts/e2e-app.sh   (needs `cargo` and `nsh`, e.g. through `mise exec --`)
 set -euo pipefail
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-cargo build -q --manifest-path "$ROOT/Cargo.toml" -p oarlo-bridge
-BIN="$ROOT/target/debug/oarlo-bridge"
+cargo build -q --manifest-path "$ROOT/Cargo.toml" -p oarlo
+BIN="$ROOT/target/debug/oarlo"
 export OARLO_HOME=$(mktemp -d)
 PORT=${OARLO_E2E_PORT:-7611}
 export OARLO_LISTEN=127.0.0.1:$PORT OARLO_CODEX_SOCKET=off

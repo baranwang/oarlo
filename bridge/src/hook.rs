@@ -13,7 +13,7 @@ pub fn forward(sock: &Path, event: &Value, inbox: Option<&str>) -> io::Result<Op
     Ok(reply.get("output").cloned())
 }
 
-/// `oarlo-bridge hook`. Must never fail or print noise: with no daemon running Claude
+/// `oarlo hook`. Must never fail or print noise: with no daemon running Claude
 /// has to behave exactly as if the hook were not installed.
 pub fn run() {
     let mut input = String::new();

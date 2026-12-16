@@ -10,7 +10,7 @@ export function Pair() {
   const connect = () => {
     const addr = parseAddress(draft());
     if (!addr) {
-      error.set("That doesn't look like an Oarlo address. Run `oarlo-bridge pair` on your computer and paste the ws:// line.");
+      error.set("That doesn't look like an Oarlo address. Run `oarlo pair` on your computer and paste the ws:// line.");
       return;
     }
     error.set(null);
@@ -23,7 +23,7 @@ export function Pair() {
     >
       <Text class="text-3xl font-bold text-foreground">Oarlo</Text>
       <Text class="text-base text-muted-foreground">
-        Talk to Claude Code and Codex on your computer. Run `oarlo-bridge pair` there, then scan its QR code with the Camera or paste the address below.
+        Talk to Claude Code and Codex on your computer. Run `oarlo pair` there, then scan its QR code with the Camera or paste the address below.
       </Text>
       <Input
         testID="address"

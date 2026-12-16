@@ -7,7 +7,7 @@ import { Pair } from "./src/Pair";
 import { Sessions } from "./src/Sessions";
 import { nav } from "./src/ui";
 
-// `oarlo-bridge pair` prints a QR code of `oarlo://pair?url=…`; the Camera opens it here.
+// `oarlo pair` prints a QR code of `oarlo://pair?url=…`; the Camera opens it here.
 UrlScheme.on("open", ({ url }) => {
   const addr = parseAddress(url);
   if (addr) void pair(addr);

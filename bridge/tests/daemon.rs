@@ -1,4 +1,4 @@
-use oarlo_bridge::{daemon, hook, ipc};
+use oarlo::{daemon, hook, ipc};
 use serde_json::{Value, json};
 use std::{
     fs,

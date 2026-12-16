@@ -4,7 +4,7 @@ import { sorted } from "./src/Sessions";
 
 const TOKEN = "ab".repeat(32);
 
-test("accepts the addresses `oarlo-bridge pair` prints", () => {
+test("accepts the addresses `oarlo pair` prints", () => {
   const ws = `ws://100.64.1.2:7600/?token=${TOKEN}`;
   expect(parseAddress(ws)).toBe(ws);
   expect(parseAddress(`  ${ws}\n`)).toBe(ws);
