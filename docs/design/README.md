@@ -18,7 +18,7 @@
 
 - **颜色**：只用 `Oarlo · Color` 里的 token，每个 token 都引用 Tailwind v4 色板（NSH 解析 class 时用的也是这套色板），任何地方都不写颜色值。
   - `primary` 暂时是黑白墨色（品牌色未定）。
-  - Logo 用 Tailwind `cyan` 加 `zinc`（建议，待确认）：桨 `cyan-500→600`，圈 `cyan-600→700`，「oar」`zinc-700→900`，深色背景上 `zinc-50→300`。不用 `blue`，因为 `live` 蓝已经表示运行中和停止，Kubai 图标也多是蓝色；不用 `teal`，因为太接近 `success` 绿。
+  - 品牌色是 Tailwind `cyan`，用在 logo 和 App 图标；logo 的「oar」用 `zinc`。取值：桨 `cyan-500→600`，圈 `cyan-600→700`，「oar」`zinc-700→900`，深色背景上 `zinc-50→300`。不用 `blue`，因为 `live` 蓝已经表示运行中和停止，Kubai 图标也多是蓝色；不用 `teal`，因为太接近 `success` 绿。
   - `live` 蓝色只用于运行中和停止。
   - `attention` 琥珀色只用于待处理的小标记。
 - **图标**：分三类，都是 SVG。
