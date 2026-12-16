@@ -22,8 +22,12 @@
   - `primary` 暂时是黑白墨色（品牌色未定）。
   - `live` 蓝色只用于运行中和停止。
   - `attention` 琥珀色只用于待处理的小标记。
-- **图标**：界面用 Remix Icons，agent 标识用 LobeHub Icons 的单色 SVG，都是 SVG，颜色由 token 决定。
-  - 待定：界面图标方向改为 [Kubai Icons](https://icons.kubai.design/) 多彩分层风格（每个图标一个主色，主色取自色板 token）。配色和暗色方案（`soft` 变体）还要调；悬停动效在 NSH 里怎么实现待查。试验稿在 Figma Desktop 页「Kubai 多彩图标试验」。
+- **图标**：分三类，都是 SVG。
+  - **标识图标**用 [Kubai Icons](https://icons.kubai.design/)（MIT）的多彩分层版，每个图标一个主色，颜色取自 Kubai 官网色板。范围：侧边栏导航、列表行前的类型图标（主机、设备、线路、操作行）、请求横幅的类型标记、引导页和空状态的大图标。图标自带颜色，是「不写颜色值」的唯一例外；白色内层绑定 `surface-raised`，暗色模式下跟着变深。组件在 Figma Foundations 页「Icons · Kubai（多彩）」。
+  - **控件和状态图标**继续用 Remix Icons 单色，颜色由 token 决定：箭头、关闭、勾选、加号、拖动把手、编辑、搜索、发送和停止、报错和状态标记、聊天里的工具调用行、菜单栏图标、连接图。
+  - **agent 标识**用 LobeHub Icons 的单色 SVG。
+  - 线路类型和图标统一为：局域网 `wifi`、私有网络 `shield`、隧道 `link`、公网 `globe`。主机 `laptop` / `server`，设备 `smartphone` / `tablet`。
+  - 悬停动效在 NSH 里怎么实现，实施时再查。
 - **字体**：手机用 iOS 文字样式（SF Pro，中文苹方），桌面用 Inter（参考 my0 UI Kit），代码用 JetBrains Mono。
 - **多语言**：界面文案按多语言准备，中英对照写在各页文档里，改措辞时两种语言一起改。
 - **动效**：只用来说明变化（出现、离开、状态切换），开启「减弱动态效果」时全部即时完成。

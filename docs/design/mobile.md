@@ -130,7 +130,7 @@ Oarlo 手机端（iPhone 优先，iOS 27 Liquid Glass）。名词见 [glossary.m
 - 只用 iOS 文字样式，最小 13pt。中文用苹方（PingFang SC），代码用 JetBrains Mono。
 - 圆角：浮动卡片 28，内嵌卡片 22，控件 14–16，按钮是全圆角胶囊。左右边距 20。
 - 颜色只用 Oarlo · Color 里的 token，token 全部引用 Tailwind 色板。
-- 图标：界面图标用 Remix Icons；agent 标识用 [LobeHub Icons](https://icons.lobehub.com/) 的单色 SVG（`@lobehub/icons-static-svg` 的 `claudecode.svg`、`codex.svg`），颜色跟随 `foreground`。设计稿和实现都用 SVG：NSH 的 `Image` 可以直接导入 `.svg` 并用 `tint-*` 着色，不需要 SVGR。以后接入新的 agent，也从这个库取对应图标。
+- 图标：标识图标用 Kubai 多彩版，控件和状态图标用 Remix Icons，分界见 [README](README.md)；agent 标识用 [LobeHub Icons](https://icons.lobehub.com/) 的单色 SVG（`@lobehub/icons-static-svg` 的 `claudecode.svg`、`codex.svg`），颜色跟随 `foreground`。设计稿和实现都用 SVG：NSH 的 `Image` 可以直接导入 `.svg` 并用 `tint-*` 着色，不需要 SVGR。以后接入新的 agent，也从这个库取对应图标。
 
 ## 6. 连不上时怎么说
 
