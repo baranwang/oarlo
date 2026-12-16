@@ -83,7 +83,13 @@ Oarlo 主机端（macOS 优先）。名词见 [glossary.md](glossary.md)，视�
   - WireGuard、ZeroTier 等检测到时同样出现在列表里，不提供 App 内登录。
   - 待实测：Surge 作为 Tailscale 设备时，手机发往这台主机 Tailscale 地址的连接能不能进来。
 - **「添加线路…」是菜单**：私有网络地址… / 隧道… / 公网地址…。私有网络地址用于自动检测不到的情况，手机连接前会先测试。
-- **隧道和公网**：类型（隧道 / 公网）、地址、「测试连接」「添加」。地址必须是加密连接，填 `http://` 或 `ws://` 时直接拦下：「隧道和公网地址必须使用加密连接（https）。」
+- **隧道**（「添加线路… → 隧道…」，Figma「连接 · 主机端」第三行）。面板里两种方式：
+  - **用 Cloudflare 账号登录（推荐）**：浏览器里授权一次（Cloudflare OAuth，授权码 + PKCE，不让用户复制密钥），只申请隧道和 DNS 的编辑权限。授权后选一个托管在 Cloudflare 上的域名、填子域名，Oarlo 依次建隧道、加 DNS 记录、启动 `cloudflared`。之后 `cloudflared` 用隧道自己的令牌运行，授权不再需要。
+  - **我已经有隧道了**：填隧道令牌（Oarlo 替你运行 `cloudflared`），或只填地址（隧道你自己运行）。
+  - 账号里没有域名：说明原因，给「去 Cloudflare 添加域名」和「改用 Tailscale」。
+  - 临时隧道（`trycloudflare.com`）地址每次重启都会变，在外面的设备拿不到新地址，v1 不做常驻线路。
+  - 实现时确认：第三方 OAuth 能不能申请隧道和 DNS 的编辑权限（`GET /client/v4/oauth/scopes`）。不能的话退回「API 令牌模板链接」（权限预先勾好，用户创建后粘贴回来）。公开 OAuth 应用需要验证我们自己的域名。
+- **公网地址**：地址、「测试连接」「添加」。隧道和公网地址必须是加密连接，填 `http://` 或 `ws://` 时直接拦下：「隧道和公网地址必须使用加密连接（https）。」
 - 说明：「配对过的设备会自动收到新线路，不用重新配对。」
 - 连不上的线路，展开写原因和修复按钮。
 
@@ -175,6 +181,14 @@ Oarlo 主机端（macOS 优先）。名词见 [glossary.md](glossary.md)，视�
 | 线路状态 | 使用中 / 可用 / 无法连接 / 已停用 | In use / Available / Unreachable / Off |
 | 添加线路 | 添加线路… | Add route… |
 | 添加线路类型 | 隧道 / 公网 | Tunnel / Public address |
+| 添加线路菜单 | 私有网络地址… / 隧道… / 公网地址… | Private network address… / Tunnel… / Public address… |
+| 隧道方式 | 用 Cloudflare 账号登录（推荐）/ 我已经有隧道了 | Sign in with Cloudflare (recommended) / I already have a tunnel |
+| 隧道授权 | 在浏览器里授权 Cloudflare。Oarlo 只申请隧道和 DNS 的编辑权限，只在这次设置时用。 | Authorize Cloudflare in your browser. Oarlo only asks to edit tunnels and DNS, and only uses it for this setup. |
+| 隧道地址 | 设置隧道地址 / 域名 / 子域名 / 创建隧道 | Set tunnel address / Domain / Subdomain / Create tunnel |
+| 隧道进度 | 创建隧道 / 添加 DNS 记录 / 启动 cloudflared，等待连通 | Create tunnel / Add DNS record / Start cloudflared and wait for it to connect |
+| 已有隧道 | 隧道令牌（可选）/ 填了令牌，Oarlo 会替你运行 cloudflared；不填就只记录地址，隧道由你自己运行。 | Tunnel token (optional) / With a token, Oarlo runs cloudflared for you. Without one, Oarlo only saves the address and you run the tunnel. |
+| 没有域名 | 这个 Cloudflare 账号里还没有域名。隧道需要一个托管在 Cloudflare 上的域名。没有域名的话，用 Tailscale 也能在外面连到这台主机。 / 去 Cloudflare 添加域名 / 改用 Tailscale | This Cloudflare account has no domains yet. A tunnel needs a domain on Cloudflare. Without one, Tailscale also lets you reach this host from anywhere. / Add a domain on Cloudflare / Use Tailscale instead |
+| 接入 Tailscale | 接入 Tailscale / 这台电脑已经在用 Tailscale 或 Surge / 在 Oarlo 里登录 Tailscale / 用浏览器登录… / 手动填写地址… | Set up Tailscale / This Mac already uses Tailscale or Surge / Sign in to Tailscale in Oarlo / Sign in with browser… / Enter address manually… |
 | 加密要求 | 隧道和公网地址必须使用加密连接（https）。 | Tunnels and public addresses must use an encrypted connection (https). |
 | 线路说明 | 配对过的设备会自动收到新线路，不用重新配对。 | Paired devices get new routes automatically. No need to pair again. |
 | 测试 / 添加 | 测试连接 / 添加 | Test connection / Add |
@@ -225,6 +239,7 @@ Oarlo 主机端（macOS 优先）。名词见 [glossary.md](glossary.md)，视�
 | 配对设备 | `oarlo pair` |
 | 设备列表 / 撤销 | `oarlo devices` / `oarlo revoke <device>` |
 | 添加 / 删除线路 | `oarlo route add <wss://url> [--public]` / `oarlo route rm <url>` |
+| 用 Cloudflare 建隧道 | `oarlo tunnel setup`（打开浏览器授权）/ `oarlo tunnel add --token <token>` |
 | 安装 Claude Code 插件 | `oarlo install` |
 | 接入 ChatGPT 桌面版 | `oarlo codex-desktop` |
 | 活动记录 | 待补：`oarlo activity`（服务需要记录设备操作） |
@@ -239,4 +254,4 @@ Oarlo 主机端（macOS 优先）。名词见 [glossary.md](glossary.md)，视�
 
 ## 10. 不在 v1 里
 
-对话记录、在桌面端回答请求、推送通知、官方中转、多主机统一管理（每台主机只管自己）。
+对话记录、在桌面端回答请求、推送通知、官方中转、多主机统一管理（每台主机只管自己）、临时隧道（trycloudflare）。
