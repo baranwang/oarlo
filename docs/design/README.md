@@ -10,6 +10,7 @@
 
 | 页面 | 内容 |
 | --- | --- |
+| Logo | Logo 的全部形态：字标、符号、App 图标（浅色 / 深色 / 着色 / 透明）、菜单栏状态、Favicon，以及颜色、留白、最小尺寸 |
 | Foundations | 颜色 token（亮色和暗色）、Kubai 图标、Kubai 风格的品牌图标 |
 | Mobile | 手机端组件和全部页面，英文和中文对照；「连接 · 手机端」是配对和连接流程 |
 | Desktop | 桌面端：菜单栏和设置窗口，中文和英文对照；「连接 · 主机端」是线路、Tailscale 和隧道的设置流程 |
@@ -40,10 +41,12 @@
     - 权限请求 `key-round`（正在请求授权；盾牌加勾像「已通过」）、提问 `circle-help`、计划 `list-checks`。
     - 首页空状态 `messages`（空的是会话列表）；测试连接 `radar`（探测），停用 `ban`。
   - 悬停动效在 NSH 里怎么实现，实施时再查。
-- **Logo**：形状已定（「oarlo」，l 是一支桨，lo 是桨和桨架）。原稿和生成脚本在 logo 那边的 `brand/final`。Figma 组件在 Foundations 页「Logo」分区：
-  - `Logo/Lockup`：Color（浅色背景）、Dark（深色背景）、Mono（单色，跟随 foreground）。
-  - `Logo/Symbol`：只有「lo」，空间不够放字标时用。
-  - `Logo/App icon`：设计稿里的静态 App 图标。手机首次使用页的 `AppMark` 用它。
+- **Logo**：形状已定（「oarlo」，l 是一支桨，lo 是桨和桨架）。原稿和生成脚本在 logo 那边的 `brand/final`。Figma 里单独一页「Logo」：左边「Logo · 组件」是组件，右边「Logo · 总览」是所有形态和规范：
+  - `Logo/Lockup`：Color（浅色背景）、Dark（深色背景）、Reverse（全白，放在品牌色或图片上）、Mono（单色，跟随 foreground）。
+  - `Logo/Symbol`：只有「lo」，空间不够放字标时用。Color、Mono、Reverse。
+  - `Logo/Favicon`：为 16 px 对过像素的「lo」。小于 24 px 时用它。
+  - 留白：四周至少留「o」高度的一半。最小尺寸：字标宽 80 px，符号 24 px。
+  - `Logo/App icon`：设计稿里的静态 App 图标，四种外观 Light、Dark、Tinted、Clear Light / Dark。手机首次使用页的 `AppMark` 用它。
   - `Logo/Menu bar`：菜单栏模板图标（16 pt，单色）。Off 50% 透明；Waiting 圈是空心；Online 圈填实；Problem 右下角一个实心小点，周围留空隙。
   - 正式的 iOS 和 macOS 图标是 [`icon/Oarlo.icon`](icon/Oarlo.icon)（Icon Composer 格式）：桨和圈两个 Liquid Glass 图层，浅色背景 `cyan-600`，深色背景 `zinc-900`，图层颜色都是 Tailwind 值。各模式的渲染在 [`icon/previews`](icon/previews)，用 `icon/make.py` 重新生成。实施时把它加进 Xcode 工程（或 NSH 的对应位置）即可。
 - **字体**：手机用 iOS 文字样式（SF Pro，中文苹方），桌面用 Inter（参考 my0 UI Kit），代码用 JetBrains Mono。
