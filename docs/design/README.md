@@ -4,7 +4,7 @@
 | --- | --- |
 | [glossary.md](glossary.md) | 名词表：主机、设备、线路、配对……界面、文档、代码都用这一套 |
 | [mobile.md](mobile.md) | 移动端产品设计：多主机、线路、每个页面和状态、连不上时的提示、中英文案 |
-| [desktop.md](desktop.md) | 桌面端第一版草案（菜单栏），**待重新设计**：主窗口方案还在讨论 |
+| [desktop.md](desktop.md) | 桌面端产品设计：菜单栏弹窗 + 设置窗口，每个页面和状态、出错提示、中英文案、命令行对照 |
 
 视觉稿在 Figma：[Oarlo](https://www.figma.com/design/uOnvvjM944eMYlXYfHd0Nh/Untitled)
 
@@ -12,7 +12,8 @@
 | --- | --- |
 | Foundations | 颜色 token，亮色和暗色 |
 | Mobile | 手机端组件和全部页面，英文和中文对照 |
-| Desktop · Window / Desktop · Menu bar | 桌面端第二版草稿，待重新讨论 |
+| Desktop | 桌面端：菜单栏和设置窗口，中文和英文对照 |
+| Desktop · Directions | 桌面端的四个方向对比，选定了 A + C |
 | v1 · … | 第一版，仅供对照 |
 
 ## 共同规则

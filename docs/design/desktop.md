@@ -1,131 +1,215 @@
-# Desktop app (menu bar / tray) — v1 draft, to be redesigned
+# 桌面端产品设计
 
-The desktop app is the bridge's face on the computer: an icon in the menu bar (macOS) or the tray (Windows, Linux)
-and a popover under it. No window, no Dock icon (`LSUIElement`). It answers three questions at a glance (is the
-bridge running, is my phone connected, does anything wait on me) and holds the few actions that set Oarlo up.
+Oarlo 主机端（macOS 优先）。名词见 [glossary.md](glossary.md)，视觉稿在 Figma 的「Desktop」页。方向是 Desktop · Directions 页里 A（原生设置窗口）和 C（菜单栏优先）的组合。
 
-It uses the phone's theme file and tokens (`app/nsh.json` `theme`, see [README](README.md)) at desktop density:
-controls 28pt, rows 32pt, body `text-sm`, captions `text-xs`, pointer and keyboard first, hover washes on everything
-pressable.
+## 1. 定位
 
-## The icon
+桌面端是主机的控制面板，不是第二个聊天窗口。会话内容和请求在 agent 自己的 App 里都看得到，人坐在主机前时用不着 Oarlo。桌面端只做四件事：
 
-A monochrome template image (18 × 18pt on macOS, 16px on Windows and Linux) so it follows the menu bar's light, dark
-and tinted looks. The mark is the Oarlo glyph: an oar blade on a short shaft, set diagonally. States are shapes, not
-colors, so they read in monochrome:
+1. **装好**：Oarlo 服务在运行，agent 都接上了。
+2. **连上**：配对设备，管理线路。
+3. **放心**：哪些设备能连这台主机、谁在线、设备远程做过什么，可以撤销。
+4. **出问题时能查**：说清哪里坏了、怎么修。
 
-| State | Icon | Tooltip / accessible name |
+所以桌面端没有对话记录，也不能回答请求。
+
+**没有图形界面的主机**（云服务器、开发容器）只有 `oarlo` 命令行。桌面端能做的事，命令行都要能做，见第 8 节。
+
+## 2. 形态
+
+- **菜单栏图标 + 弹窗**：平时只看这个。看一眼状态，做两三个快捷操作。
+- **设置窗口**：点「打开 Oarlo…」才出现，像 macOS「系统设置」里的一个面板，用来管理设备、线路、Agent、活动和通用设置。关掉窗口 Oarlo 照常在菜单栏运行。
+- 没有程序坞图标。窗口打开时临时出现在程序坞和 ⌘Tab 里，关掉后消失。
+
+## 3. 菜单栏图标
+
+单色模板图标（桨形），随菜单栏的亮暗自动变色。状态靠形状区分，不靠颜色：
+
+| 状态 | 图标 | 悬停提示 |
 | --- | --- | --- |
-| Bridge stopped | The mark outlined, at 50% opacity | "Oarlo: bridge off" |
-| Running, no phone connected | The mark outlined | "Oarlo: waiting for your phone" |
-| Running, phone connected | The mark filled | "Oarlo: phone connected" |
-| Something waits on you (any open request) | The mark filled plus the number of open requests as the status item's title (macOS: `2` beside the icon; Windows/Linux: a small badge drawn into the bitmap) | "Oarlo: 2 requests waiting" |
-| The bridge failed (port in use, crash) | The mark outlined with a small `!` notch cut into its corner | "Oarlo: the bridge stopped with an error" |
+| 服务已关闭 | 空心，50% 透明 | Oarlo · 服务已关闭 |
+| 运行中，没有设备在线 | 空心 | Oarlo · 等待设备连接 |
+| 运行中，有设备在线 | 实心 | Oarlo · 1 台设备在线 |
+| 有问题（服务出错、某条线路连不上） | 空心，右下角带缺口 | Oarlo · 隧道无法连接 |
 
-Left click (or Return on the focused item) toggles the popover. Right click on Windows and Linux opens a short native
-menu: Open Oarlo, Start / Stop bridge, Quit Oarlo.
+不显示待处理数：人在主机前时 agent 自己的 App 已经在提醒。
 
-## The popover
+## 4. 菜单栏弹窗
 
-340pt wide, its height from its content up to 560pt (the session list scrolls past that). The `popover` surface with
-the `border` hairline, radius 12 and the one popup shadow; on macOS 26+ the system popover material (glass), opaque
-`popover` fill elsewhere. Sections are separated by hairlines and 12pt of space, each with a `text-xs` muted heading.
-Inset 16pt; rows align on the 16pt edge and a second spine after the 24pt status/icon lane.
+宽 320，内容从上到下，没有内容的分组不出现：
 
-```
-┌──────────────────────────────────────────┐
-│ Oarlo                         [ ●━━ ]    │  header: name, bridge Switch
-│ Running · 3 sessions                     │  status sentence (muted)
-├──────────────────────────────────────────┤
-│ Phone                                    │
-│  ▯  Phone connected        since 10:42   │  (icon: lucide smartphone)
-│     Pair another phone…                  │  ghost button, expands the QR
-├──────────────────────────────────────────┤
-│ Sessions                                 │
-│  ●  Fix the login bug     Claude    ②    │  32pt rows: dot, title, agent, count
-│  ◉  Refactor billing      Codex          │
-│  ○  Upgrade deps          Claude         │
-├──────────────────────────────────────────┤
-│ Agents                                   │
-│  Claude Code plugin       ✓ Installed    │
-│  ChatGPT desktop (Codex)  [ Connect… ]   │
-│  Codex CLI: codex --remote unix://   ⧉   │  caption, mono, copy icon button
-├──────────────────────────────────────────┤
-│ Launch at login                 [ ━━● ]  │
-│ Quit Oarlo                         ⌘Q    │
-└──────────────────────────────────────────┘
-```
+1. **头部**：主机图标、主机名、「Oarlo 服务运行中 · 端口 7600」，右侧服务开关。
+2. **问题**（只在有问题时出现）：一条红色提示，写原因和一个修复按钮，例如「隧道没有响应，检查 cloudflared 是否在运行 · 重新检测」。有多个问题只显示最严重的一条，后面加「还有 1 个问题」，点开进窗口概览页。
+3. **设备**：在线设备，每行显示名称和线路，例如「Baran 的 iPhone · 局域网」。没有设备在线时显示「没有设备在线」。最多 3 行。
+4. **菜单项**：配对设备… ⌘N、打开 Oarlo… ⌘,、退出 Oarlo ⌘Q。
 
-### Header
+状态：
 
-"Oarlo" (`text-base font-semibold`) and a status sentence under it (`text-xs`, muted), with the bridge `Switch` at the
-trailing edge (accessible name "Bridge").
-
-| Bridge | Sentence | Rest of the popover |
-| --- | --- | --- |
-| Starting | "Starting…" (Switch on, busy) | As stopped, dimmed |
-| Running | "Running · 3 sessions" / "Running · no sessions" | All sections |
-| Stopped | "Off" | One `Empty`: "The bridge is off" / "Your phone can't reach this computer while it's off." and a primary "Start bridge" button; then the footer |
-| Failed | "Stopped with an error" in `destructive` | A `Notice` (danger) with the error ("Port 7600 is in use by another app.") and "Try again" |
-
-### Phone
-
-| State | Shows |
+| 状态 | 弹窗 |
 | --- | --- |
-| Never paired / no phone connected | The pairing block, expanded: a 168pt QR code of `oarlo://pair?url=…` on a white tile (the code stays dark on light in both appearances: it is data, the one place raw black and white are allowed), "Scan with your phone's Camera" (`text-sm`), the `ws://` address in mono (one line, middle-truncated) with a copy `IconButton` ("Copy address"; on copy its icon swaps to `check` for 1.5s) |
-| Connected | One row: `smartphone` icon, "Phone connected", trailing "since 10:42" (caption); under it the ghost button "Pair another phone…" which expands the pairing block in place |
-| Connected, then lost | The row reads "Phone disconnected" with "last seen 10:58"; the pairing block stays collapsed |
-| No Tailscale address | Above the QR code a `Notice` (attention): "Tailscale isn't running. Your phone reaches this computer through Tailscale." and the link "Open Tailscale". The QR code then holds the localhost address and is dimmed with "Only this computer can use this address" |
+| 一切正常 | 头部 + 设备 + 菜单项 |
+| 有问题 | 头部 + 问题 + 设备 + 菜单项 |
+| 服务已关闭 | 头部（开关关闭）+ 「Oarlo 服务已关闭，设备无法连接这台主机。」+ 主按钮「启动」+ 菜单项 |
+| 服务出错 | 头部（状态红字）+ 「端口 7600 被其他程序占用」+「更换端口…」「重试」+ 菜单项 |
+| 首次使用（设置未完成） | 头部 +「还差 2 步就能用手机连接这台主机」+ 主按钮「继续设置」+ 菜单项 |
+| 还没有配对设备 | 头部 +「还没有配对设备」+ 主按钮「配对设备…」+ 菜单项 |
 
-The token is a secret: the address is never shown in the tooltip or written to logs; the QR is only drawn inside the
-open popover.
+## 5. 设置窗口
 
-### Sessions
+820×560，最小 720×480。左侧半透明侧边栏，顶部是主机卡片（主机名 + 服务状态），下面是页面列表，每页一个彩色小图标。有问题的页面在侧边栏右侧显示红色数字。内容区是分组表单，和系统设置一致。
 
-The live sessions from the bridge, in the phone's order (needs you, working, recent). Each row: `StatusDot`, the
-title (folder when untitled, one line), the agent in muted text in a fixed lane, and a `CountBadge` when it has open
-requests. Rows are information, not buttons: no hover wash, no press (answering happens on the phone or in the agent
-itself). More than six rows scroll inside the section.
+### 5.1 概览
 
-Empty: "No sessions" and, under it in caption, "Open Claude Code or Codex. Sessions started after the plugin is
-installed show up here."
+- **顶部**：一句结论加一张缩小的连接示意图（借方向 B）：左边设备，中间这台主机，右边 agent，线路是中间的连线。正在用的线路实线，可用的虚线，连不上的红色断线。
+  - 结论示例：「一切就绪」「隧道无法连接，其他一切正常」「Oarlo 服务已关闭」。
+- **有问题时**：问题排在最上面，每条一行，写原因和修复按钮。
+- **下面三组**，每组几行，点行进对应页面：线路、设备、Agent。
 
-### Agents
+### 5.2 设备
 
-Setup lives here, each a row with its state at the trailing edge:
+- 已配对设备列表：名称、状态（在线 · 局域网 · 10:42 起 / 离线 · 昨天 21:14 在线）、配对时间。
+- 每行右侧「撤销…」，确认框：「撤销 Baran 的 iPad？这台设备将无法再连接这台主机，需要重新配对才能使用。」按钮「取消」「撤销」。
+- 右上角「配对设备…」打开配对面板（见 5.7）。
+- 空状态：「还没有配对设备。用手机上的 Oarlo 扫码即可配对。」+「配对设备…」。
 
-| Row | States |
-| --- | --- |
-| Claude Code plugin | Not installed: primary sm button "Install" · Installing: the button busy "Installing…" · Installed: `success` check and "Installed" · Outdated: secondary "Update" · Failed: `destructive` "Couldn't install" with the reason as the row's caption and "Try again" |
-| ChatGPT desktop (Codex) | Not connected: secondary sm "Connect…" · Asking: a confirmation dialog (below) · Connecting: busy "Relaunching ChatGPT…" · Connected: `success` check "Connected" · Refused: caption "A Codex thread was active in the last 5 minutes. Try again when it's idle." · ChatGPT not installed: the row is dimmed with "Not installed" |
-| Codex CLI | A caption line, not a control: "Codex CLI: `codex --remote unix://`" with a copy `IconButton` |
+### 5.3 线路
 
-"Connect…" asks first, with the system alert: title "Relaunch ChatGPT?", body "ChatGPT quits and reopens connected to
-Oarlo. Quitting and reopening it yourself undoes this.", actions Cancel and Relaunch.
+- **自动发现**：局域网、私有网络（识别出 Tailscale、WireGuard、ZeroTier 时显示名字）。每条显示地址和状态：可用 / 无法连接 / 已停用，可以停用。
+- **手动添加**：隧道、公网地址。「添加线路…」打开小面板：类型（隧道 / 公网）、地址、「测试连接」「添加」。地址必须是加密连接，填 `http://` 或 `ws://` 时直接拦下：「隧道和公网地址必须使用加密连接（https）。」
+- 说明：「配对过的设备会自动收到新线路，不用重新配对。」
+- 连不上的线路，展开写原因和修复按钮。
 
-### Footer
+### 5.4 Agent
 
-"Launch at login" with a `Switch`, then "Quit Oarlo" as a ghost row with its shortcut `⌘Q` (`Ctrl+Q` elsewhere) in
-muted text. Quit stops the bridge with the app; the phone shows "Can't reach your computer".
-
-## Keyboard and accessibility
-
-- The popover takes the focus when it opens; Tab moves through Switches and buttons in reading order; Escape closes
-  it; `⌘Q` quits; `⌘C` with the address focused copies it.
-- Every icon-only button has a name ("Copy address", "Copy command"); the status item's accessible name is its
-  tooltip.
-- States are always in words beside their dot or check.
-
-## Motion
-
-| Change | Motion | Reduced motion |
+| Agent | 状态 | 操作 |
 | --- | --- | --- |
-| Popover opens / closes | The system's popover animation (macOS); a 120ms fade elsewhere | Instant |
-| Hover on buttons, Switches | `accent` wash, `instant` | Same |
-| Press | Scale 0.97, `fast` | Fill only |
-| Bridge Switch | The platform Switch's own | — |
-| Pairing block expands / collapses | `LayoutAnimation`, `base` | Instant |
-| Copy icon → check → copy | Glyph swap, `base` | Instant |
-| Working dot | `animate-pulse` | Static |
-| Session rows come and go | Fade, `base` | Instant |
-| Icon state changes | None (menu bar icons swap at once, as the system's do) | — |
+| Claude Code | 未安装 / 安装中 / 已安装 / 有更新 / 安装失败 | 安装插件 / 更新 / 重试；已安装后可「卸载…」 |
+| Codex（ChatGPT 桌面版） | 未安装 ChatGPT / 未连接 / 已连接 / 暂时无法连接 | 「连接…」先确认：「重新打开 ChatGPT？ChatGPT 会退出并重新打开，接入 Oarlo。自己退出再打开 ChatGPT 会取消接入。」 |
+| Codex CLI | 可用 | 显示命令 `codex --remote unix://` 和拷贝按钮 |
+
+- 「暂时无法连接」写明原因：「过去 5 分钟内有 Codex 会话在运行，空闲后再试。」
+- 顶部一行汇总：「3 个会话进行中 · 1 个请求在等待」，只给数字，不给内容。
+
+### 5.5 活动
+
+设备远程做过的事，用来安全审计，不是看对话。
+
+- 表格：时间、设备、操作（允许 / 拒绝 / 回答 / 发送消息 / 停止 / 连接 / 断开）、会话、详情（例如 `Bash · npm test`）。按「今天」「昨天」分组。
+- 筛选：设备、操作类型。
+- 保留 30 天。
+- 空状态：「还没有远程操作。」
+
+### 5.6 通用
+
+- 开机时启动 Oarlo（开关）
+- 在菜单栏显示（开关；关闭后只能从启动台打开）
+- 端口（默认 7600，修改后已配对设备自动收到新线路）
+- 语言（跟随系统 / 简体中文 / English）
+- 更换所有凭证…：「所有设备都需要重新配对。」
+- 卸载 Oarlo…：移除服务、插件和所有配对。
+
+### 5.7 配对设备面板
+
+从菜单栏「配对设备…」或设备页打开，是窗口上的一个面板（菜单栏打开时单独弹出这个小窗）：
+
+- 标题「配对设备」，说明「在 iPhone 或 iPad 上打开 Oarlo，扫描二维码。」
+- 二维码（白底黑码，暗色下也不反色）。
+- 「或在设备上输入配对码」+ 6 位配对码 + 「9:41 后过期 · 只能用一次」，过期后自动换新码。
+- 链接 + 「拷贝」。
+- 「二维码包含 2 条线路：局域网、Tailscale」；连不上的线路写「隧道无法连接，未包含」。
+- 设备配对成功后面板显示「Baran 的 iPhone 已配对」，2 秒后关闭。
+- 按钮：「完成」。
+
+### 5.8 首次使用
+
+第一次打开时窗口显示分步引导，代替概览：
+
+1. 启动 Oarlo 服务（自动完成，失败时说明原因）
+2. 接入 agent：Claude Code 插件、ChatGPT 桌面版，可以跳过
+3. 检查线路：列出发现的线路；只有局域网时提示「只在同一网络下能用。要在外面连这台主机，可以装 Tailscale 或添加隧道。」
+4. 配对第一台设备：内嵌配对面板
+
+每步完成打勾，可以「稍后设置」。全部完成后变成概览页。
+
+## 6. 出问题时怎么说
+
+| 情况 | 中文 | English |
+| --- | --- | --- |
+| 服务已关闭 | Oarlo 服务已关闭，设备无法连接这台主机。 | The Oarlo service is off. Devices can't reach this host. |
+| 端口被占用 | 端口 7600 被其他程序占用。 | Port 7600 is in use by another app. |
+| 服务意外退出 | Oarlo 服务意外退出。 | The Oarlo service stopped unexpectedly. |
+| 隧道没有响应 | 隧道没有响应，检查 cloudflared 是否在运行。 | The tunnel isn't responding. Check that cloudflared is running. |
+| 私有网络没开 | Tailscale 没有运行，在外面的设备连不上这台主机。 | Tailscale isn't running. Devices away from this network can't reach this host. |
+| 只有局域网 | 只在同一网络下能用。 | Works only on the same network. |
+| 插件安装失败 | 无法写入 ~/.claude/settings.json。 | Couldn't write ~/.claude/settings.json. |
+| ChatGPT 暂时无法接入 | 过去 5 分钟内有 Codex 会话在运行，空闲后再试。 | A Codex session ran in the last 5 minutes. Try again when it's idle. |
+
+## 7. 界面文案（中英对照）
+
+| 位置 | 中文 | English |
+| --- | --- | --- |
+| 服务状态 | Oarlo 服务运行中 · 端口 7600 | Oarlo service running · Port 7600 |
+| 服务开关 | Oarlo 服务 | Oarlo service |
+| 启动服务 | 启动 | Start |
+| 菜单项 | 配对设备… / 打开 Oarlo… / 退出 Oarlo | Pair device… / Open Oarlo… / Quit Oarlo |
+| 没有设备在线 | 没有设备在线 | No devices online |
+| 还有问题 | 还有 1 个问题 | 1 more issue |
+| 首次使用提示 | 还差 2 步就能用手机连接这台主机 | 2 steps left to reach this host from your phone |
+| 继续设置 | 继续设置 | Continue setup |
+| 侧边栏 | 概览 / 设备 / 线路 / Agent / 活动 / 通用 | Overview / Devices / Routes / Agents / Activity / General |
+| 概览结论 | 一切就绪 / 隧道无法连接，其他一切正常 | All set / The tunnel is down. Everything else works. |
+| 设备状态 | 在线 · 局域网 · 10:42 起 / 离线 · 昨天 21:14 在线 | Online · Local network · since 10:42 / Offline · last seen yesterday 21:14 |
+| 撤销 | 撤销… | Revoke… |
+| 撤销确认 | 撤销 Baran 的 iPad？这台设备将无法再连接这台主机，需要重新配对才能使用。 | Revoke Baran's iPad? It won't be able to reach this host until it's paired again. |
+| 撤销确认按钮 | 取消 / 撤销 | Cancel / Revoke |
+| 设备空状态 | 还没有配对设备。用手机上的 Oarlo 扫码即可配对。 | No devices yet. Scan the code with Oarlo on your phone to pair. |
+| 线路分组 | 自动发现 / 手动添加 | Discovered / Added |
+| 线路状态 | 使用中 / 可用 / 无法连接 / 已停用 | In use / Available / Unreachable / Off |
+| 添加线路 | 添加线路… | Add route… |
+| 添加线路类型 | 隧道 / 公网 | Tunnel / Public address |
+| 加密要求 | 隧道和公网地址必须使用加密连接（https）。 | Tunnels and public addresses must use an encrypted connection (https). |
+| 线路说明 | 配对过的设备会自动收到新线路，不用重新配对。 | Paired devices get new routes automatically. No need to pair again. |
+| 测试 / 添加 | 测试连接 / 添加 | Test connection / Add |
+| 重新检测 | 重新检测 | Check again |
+| Agent 汇总 | 3 个会话进行中 · 1 个请求在等待 | 3 sessions running · 1 request waiting |
+| Claude Code 操作 | 安装插件 / 更新 / 卸载… | Install plugin / Update / Uninstall… |
+| Codex 操作 | 连接… | Connect… |
+| ChatGPT 确认 | 重新打开 ChatGPT？ChatGPT 会退出并重新打开，接入 Oarlo。自己退出再打开 ChatGPT 会取消接入。 | Reopen ChatGPT? ChatGPT quits and reopens connected to Oarlo. Quitting and reopening it yourself undoes this. |
+| ChatGPT 确认按钮 | 取消 / 重新打开 | Cancel / Reopen |
+| 活动操作 | 允许 / 拒绝 / 回答 / 发送消息 / 停止 / 连接 / 断开 | Allowed / Denied / Answered / Sent a message / Stopped / Connected / Disconnected |
+| 活动分组 | 今天 / 昨天 | Today / Yesterday |
+| 活动空状态 | 还没有远程操作。 | No remote activity yet. |
+| 通用设置 | 开机时启动 / 在菜单栏显示 / 端口 / 语言 | Open at login / Show in menu bar / Port / Language |
+| 语言选项 | 跟随系统 / 简体中文 / English | System / 简体中文 / English |
+| 更换凭证 | 更换所有凭证…（所有设备都需要重新配对。） | Reset all credentials… (Every device will need to pair again.) |
+| 卸载 | 卸载 Oarlo… | Uninstall Oarlo… |
+| 配对面板 | 配对设备 / 在 iPhone 或 iPad 上打开 Oarlo，扫描二维码。 | Pair device / Open Oarlo on your iPhone or iPad and scan the code. |
+| 配对码 | 或在设备上输入配对码 · 9:41 后过期 · 只能用一次 | Or enter this code on the device · Expires in 9:41 · One use only |
+| 二维码线路 | 二维码包含 2 条线路：局域网、Tailscale | The code includes 2 routes: Local network, Tailscale |
+| 配对成功 | Baran 的 iPhone 已配对 | Baran's iPhone is paired |
+| 引导步骤 | 启动 Oarlo 服务 / 接入 agent / 检查线路 / 配对第一台设备 | Start the Oarlo service / Connect agents / Check routes / Pair your first device |
+| 稍后设置 | 稍后设置 | Set up later |
+
+## 8. 命令行对照
+
+| 桌面端 | 命令行 |
+| --- | --- |
+| 概览、服务状态 | `oarlo status` |
+| 配对设备 | `oarlo pair` |
+| 设备列表 / 撤销 | `oarlo devices` / `oarlo revoke <device>` |
+| 添加 / 删除线路 | `oarlo route add <wss://url> [--public]` / `oarlo route rm <url>` |
+| 安装 Claude Code 插件 | `oarlo install` |
+| 接入 ChatGPT 桌面版 | `oarlo codex-desktop` |
+| 活动记录 | 待补：`oarlo activity`（服务需要记录设备操作） |
+| 停用线路、改端口、更换凭证 | 待补 |
+
+## 9. 视觉
+
+- 跟 macOS「系统设置」一致：SF Pro（中文苹方），系统开关、按钮、分组表单，半透明侧边栏。代码和地址用 JetBrains Mono。
+- 颜色只用 Oarlo · Color 的 token。红色只用于问题，绿色只用于「在线 / 可用」的小圆点。
+- 二维码永远白底黑码。
+- 先做 macOS。Windows 和 Linux 之后做：托盘菜单对应菜单栏弹窗，设置窗口沿用同一结构。
+
+## 10. 不在 v1 里
+
+对话记录、在桌面端回答请求、推送通知、官方中转、多主机统一管理（每台主机只管自己）。
