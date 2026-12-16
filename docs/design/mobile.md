@@ -179,7 +179,7 @@ Oarlo 手机端（iPhone 优先，iOS 27 Liquid Glass）。名词见 [glossary.m
 | 计划操作 | 继续规划 / 批准 | Keep planning / Approve |
 | 收起后的标签按钮 | 回答问题 / 查看权限 / 查看计划 | Answer question / Review permission / Review plan |
 | 已在主机上回答 | 已在主机上允许 | Allowed on the host |
-| 其他主机的横幅 | dev-server · 权限 · 运行命令 | dev-server · Permission · Run a command |
+| 其他主机的横幅 | dev-server · 权限：运行命令 | dev-server · Permission: Run a command |
 | 主机页标题 | 主机 | Hosts |
 | 添加主机 | 添加主机 | Add host |
 | 本设备 | 本设备 · 名称 | This device · Name |
