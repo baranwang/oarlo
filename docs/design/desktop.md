@@ -30,7 +30,7 @@ Oarlo 主机端（macOS 优先）。名词见 [glossary.md](glossary.md)，视�
 | 服务已关闭 | 空心，50% 透明 | Oarlo · 服务已关闭 |
 | 运行中，没有设备在线 | 空心 | Oarlo · 等待设备连接 |
 | 运行中，有设备在线 | 实心 | Oarlo · 1 台设备在线 |
-| 有问题（服务出错、某条线路连不上） | 空心，右下角带缺口 | Oarlo · 隧道无法连接 |
+| 有问题（服务出错、某条线路连不上） | 空心，右下角一个实心小圆点 | Oarlo · 隧道无法连接 |
 
 不显示待处理数：人在主机前时 agent 自己的 App 已经在提醒。
 
@@ -189,6 +189,25 @@ Oarlo 主机端（macOS 优先）。名词见 [glossary.md](glossary.md)，视�
 | 配对成功 | Baran 的 iPhone 已配对 | Baran's iPhone is paired |
 | 引导步骤 | 启动 Oarlo 服务 / 接入 agent / 检查线路 / 配对第一台设备 | Start the Oarlo service / Connect agents / Check routes / Pair your first device |
 | 稍后设置 | 稍后设置 | Set up later |
+| 弹窗服务状态 | Oarlo 服务已关闭 / Oarlo 服务出错 | Oarlo service off / Oarlo service error |
+| 服务出错按钮 | 更换端口… / 重试 | Change port… / Try again |
+| 菜单栏图标提示 | Oarlo · 服务已关闭 / 等待设备连接 / 1 台设备在线 / 隧道无法连接 | Oarlo · Service off / Waiting for devices / 1 device online / Tunnel unreachable |
+| 设备配对时间 | 12月3日配对 | Paired Dec 3 |
+| Agent 状态 | 未安装 / 安装中 / 已安装 / 有更新 / 安装失败 | Not installed / Installing / Installed / Update available / Install failed |
+| Codex 状态 | 未安装 ChatGPT / 未连接 / 已连接 / 暂时无法连接 | ChatGPT not installed / Not connected / Connected / Can't connect right now |
+| Codex 说明 | ChatGPT 桌面版 | ChatGPT desktop app |
+| 拷贝 | 拷贝 | Copy |
+| 二维码未含线路 | 隧道无法连接，未包含 | Tunnel unreachable, not included |
+| 添加线路面板 | 添加线路 / 类型 / 地址 | Add route / Type / Address |
+| 活动筛选 | 所有设备 / 所有操作 | All devices / All actions |
+| 活动表头 | 时间 / 设备 / 操作 / 会话 / 详情 | Time / Device / Action / Session / Details |
+| 活动保留 | 保留 30 天 | Kept for 30 days |
+| 菜单栏开关说明 | 关闭后只能从启动台打开。 | When off, open Oarlo from Launchpad. |
+| 端口说明 | 修改后，已配对的设备会自动收到新线路。 | Paired devices get the new route automatically. |
+| 通用分组 | 凭证 / 卸载 | Credentials / Uninstall |
+| 卸载说明 | 移除服务、插件和所有配对。 | Removes the service, plugins and all pairings. |
+| 首次使用 | 设置 Oarlo / 第 3 步，共 4 步 / 继续 | Set up Oarlo / Step 3 of 4 / Continue |
+| 线路原因 | 这台主机没有连接局域网。/ 公网地址没有响应。 | This host isn't on a local network. / The public address isn't responding. |
 
 ## 8. 命令行对照
 
