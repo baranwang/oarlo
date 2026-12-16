@@ -25,10 +25,16 @@
 - **图标**：分三类，都是 SVG。
   - **标识图标**用 [Kubai Icons](https://icons.kubai.design/)（MIT）的多彩分层版，每个图标一个主色，颜色取自 Kubai 官网色板。范围：侧边栏导航、列表行前的类型图标（主机、设备、线路、操作行）、请求横幅的类型标记、引导页和空状态的大图标。图标自带颜色，是「不写颜色值」的唯一例外；白色内层绑定 `surface-raised`，暗色模式下跟着变深。组件在 Figma Foundations 页「Icons · Kubai（多彩）」。
   - **控件和状态图标**继续用 Remix Icons 单色，颜色由 token 决定：箭头、关闭、勾选、加号、拖动把手、编辑、搜索、发送和停止、报错和状态标记、聊天里的工具调用行、菜单栏图标、连接图。
-  - **品牌 logo**：有对应平台的地方直接用它的彩色 logo，不用单色。
-    - agent：Claude Code 用 Claude 的星芒 logo，Codex 用 Codex logo（LobeHub `claude-color.svg`、`codex-color.svg`，Codex 去掉白底方块）。组件在 Mobile 页 Components 的「Agent Icon / …」。
-    - 线路服务商已知时用服务商 logo：Tailscale、Cloudflare Tunnel、WireGuard（组件在 Foundations 页「Logos · 线路服务商」）。Tailscale 品牌是单色，颜色绑定 `foreground`。
-    - 各 logo 先取矢量原稿，再按视觉大小对齐后放进 24 的方框：实心圆和团块类约 19，镂空或星芒类放大到 21–23，横向的 Cloudflare 按宽度 23。
+  - **品牌图标**：Kubai 没有的品牌，按官方矢量轮廓重画成 Kubai 风格（渐变、描边、投影、高光），组件在 Foundations 页「品牌图标（Kubai 风格）」，名字是 `Brand/…`。目前 11 个：
+    - Agent：Claude（Claude Code）、Codex（Codex、Codex CLI）、ChatGPT
+    - 私有网络：Tailscale、WireGuard、ZeroTier
+    - 隧道：Cloudflare（Cloudflare WARP 暂用它）
+    - 接入工具：Surge
+    - 主机系统：macOS、Linux、Windows
+    - Tailscale、ChatGPT、macOS 品牌是单色，主色绑定 `foreground`，深色模式自动变白。
+    - 大小用等面积归一化（Nick Sherman 比例归一化，系数 0.5）：外框面积开方和 Kubai 图标的中位数对齐，外框不超过 19 px（24 格里）。新加品牌按同样的方法算。
+    - 和 Kubai 图标一样放：列表行里是「小方块 + 4」，例如 24 的方块放 28 的图标。agent 标识（`Agent Icon / …`）里放大 1.6 倍，让图形占满 24 的框。
+    - 改画品牌图形可能不符合对方的品牌规范，正式发布前要再核对。
   - 服务商未知时回退到 Kubai 类型图标：局域网 `wifi`、私有网络 `shield`、隧道 `link`、公网 `globe`。主机 `laptop` / `server`，设备 `smartphone` / `tablet`。
   - 悬停动效在 NSH 里怎么实现，实施时再查。
 - **字体**：手机用 iOS 文字样式（SF Pro，中文苹方），桌面用 Inter（参考 my0 UI Kit），代码用 JetBrains Mono。

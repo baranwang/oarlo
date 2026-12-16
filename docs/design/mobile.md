@@ -145,7 +145,7 @@ Oarlo 手机端（iPhone 优先，iOS 27 Liquid Glass）。名词见 [glossary.m
 - 只用 iOS 文字样式，最小 13pt。中文用苹方（PingFang SC），代码用 JetBrains Mono。
 - 圆角：浮动卡片 28，内嵌卡片 22，控件 14–16，按钮是全圆角胶囊。左右边距 20。
 - 颜色只用 Oarlo · Color 里的 token，token 全部引用 Tailwind 色板。
-- 图标：分界见 [README](README.md)。agent 标识用彩色 logo（Claude Code 用 Claude 星芒），线路服务商已知时用服务商 logo。设计稿和实现都用 SVG：NSH 的 `Image` 可以直接导入 `.svg`，彩色 logo 不加 `tint-*`。以后接入新的 agent，也从 LobeHub 取对应的彩色图标。
+- 图标：分界见 [README](README.md)。agent 标识和线路服务商用 Kubai 风格的品牌图标（Claude Code 用 Claude 星芒）。设计稿和实现都用 SVG：NSH 的 `Image` 可以直接导入 `.svg`，品牌图标自带颜色，不加 `tint-*`。以后接入新的 agent，先取官方矢量，再按 README 的方法重画和定大小。
 
 ## 6. 连不上时怎么说
 
