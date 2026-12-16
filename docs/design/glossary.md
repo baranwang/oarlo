@@ -54,7 +54,7 @@ Oarlo 的界面、文档、代码注释都用这一套词。英文列是界面�
 ## 界面里的写法示例
 
 - 首页分组标题：「MacBook Pro · 在线 · 局域网」
-- 待处理卡片：「MacBook Pro · Fix the login bug · 权限：运行命令」
+- 待处理卡片：「MacBook Pro · 权限 · 运行命令」
 - 聊天页副标题：「MacBook Pro · ~/work/app」
 - 主机详情的线路：「局域网（使用中）」「Tailscale（可连接）」「oarlo.example.com（无法连接）」
 - 主机端设备页：「iPhone 17 Pro · 10:42 起在线 · 撤销」

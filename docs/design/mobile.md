@@ -179,7 +179,7 @@ Oarlo 手机端（iPhone 优先，iOS 27 Liquid Glass）。名词见 [glossary.m
 | 计划操作 | 继续规划 / 批准 | Keep planning / Approve |
 | 收起后的标签按钮 | 回答问题 / 查看权限 / 查看计划 | Answer question / Review permission / Review plan |
 | 已在主机上回答 | 已在主机上允许 | Allowed on the host |
-| 其他主机的横幅 | dev-server · 权限：运行命令 | dev-server · Permission: Run a command |
+| 其他主机的横幅 | dev-server · 权限 · 运行命令 | dev-server · Permission · Run a command |
 | 主机页标题 | 主机 | Hosts |
 | 添加主机 | 添加主机 | Add host |
 | 本设备 | 本设备 · 名称 | This device · Name |
@@ -204,7 +204,25 @@ Oarlo 手机端（iPhone 优先，iOS 27 Liquid Glass）。名词见 [glossary.m
 | 编辑顺序 | 编辑 / 完成 | Edit / Done |
 | 在主机上回答后的提示 | 已在主机上回答 | Answered on the host |
 | 主机页底部说明 | 拖动可调整首页上主机的顺序。 | Drag to change the order of hosts on the home screen. |
-| 添加主机说明 | 在主机上运行 oarlo pair，或打开 Oarlo 桌面端的「配对设备」。 | Run oarlo pair on the host, or open Pair device in the Oarlo desktop app. |
+| 本设备名称说明 | 主机的「设备」页会显示这个名称。 | Hosts show this name on their Devices page. |
+| 地址框说明 | 可以是主机名和端口、IP 地址或 https:// 地址。 | A host name and port, an IP address, or an https:// address. |
+| 配对码说明 | 由主机上的 oarlo pair 显示，10 分钟内有效。 | Shown by oarlo pair on the host. It's valid for 10 minutes. |
+| 停用线路说明 | 停用后，Oarlo 不会再尝试这条线路，其他线路照常使用。 | When this route is off, Oarlo won't try it. Other routes keep working. |
+| 身份不符（标题 / 正文） | 这不是你配对的那台主机 / 已停止连接。 | This isn't the host you paired with / Oarlo stopped connecting. |
+| 回答失败 | 无法发送你的回答，请重试。 | Couldn't send your answer. Try again. |
+| 待处理卡片来源行 | MacBook Pro · 权限 · 运行命令 | MacBook Pro · Permission · Run a command |
+| 待处理卡片按钮 | 回答 | Answer |
+| 权限详情 | Bash · 位于 ~/work/app | Bash · in ~/work/app |
+| 多题进度 | 问题 1 / 2 | Question 1 of 2 |
+| 多选提示 | 可多选 | Choose any |
+| 计划标题 | 批准这个计划？ | Approve this plan? |
+| 会话结束分隔 | 会话已结束 · 10:14 | Session ended · 10:14 |
+| 相对时间 | 刚刚 / 12 分钟 / 1 小时 | now / 12m / 1h |
+| 主机分组：连接中 | 连接中… | Connecting… |
+| 离线主机详情 | 离线 · 3 小时前在线 | Offline · Online 3 hours ago |
+| 日期 | 2026年12月12日 / 今天 9:12 | Dec 12, 2026 / Today, 9:12 |
+| 主机详情字段（补） | 状态 | Status |
+| 添加主机说明 | 在主机上运行 oarlo pair，它会显示二维码、链接和配对码。 | Run oarlo pair on the host. It shows a QR code, a link and a pairing code. |
 
 ## 8. 不在 v1 里
 
