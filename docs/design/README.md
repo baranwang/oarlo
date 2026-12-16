@@ -18,6 +18,7 @@
 
 - **颜色**：只用 `Oarlo · Color` 里的 token，每个 token 都引用 Tailwind v4 色板（NSH 解析 class 时用的也是这套色板），任何地方都不写颜色值。
   - `primary` 暂时是黑白墨色（品牌色未定）。
+  - Logo 用 Tailwind `cyan` 加 `zinc`（建议，待确认）：桨 `cyan-500→600`，圈 `cyan-600→700`，「oar」`zinc-700→900`，深色背景上 `zinc-50→300`。不用 `blue`，因为 `live` 蓝已经表示运行中和停止，Kubai 图标也多是蓝色；不用 `teal`，因为太接近 `success` 绿。
   - `live` 蓝色只用于运行中和停止。
   - `attention` 琥珀色只用于待处理的小标记。
 - **图标**：分三类，都是 SVG。
@@ -39,6 +40,12 @@
     - 权限请求 `key-round`（正在请求授权；盾牌加勾像「已通过」）、提问 `circle-help`、计划 `list-checks`。
     - 首页空状态 `messages`（空的是会话列表）；测试连接 `radar`（探测），停用 `ban`。
   - 悬停动效在 NSH 里怎么实现，实施时再查。
+- **Logo**：形状已定（「oarlo」，l 是一支桨，lo 是桨和桨架）。原稿和生成脚本在 logo 那边的 `brand/final`。Figma 组件在 Foundations 页「Logo」分区：
+  - `Logo/Lockup`：Color（浅色背景）、Dark（深色背景）、Mono（单色，跟随 foreground）。
+  - `Logo/Symbol`：只有「lo」，空间不够放字标时用。
+  - `Logo/App icon`：设计稿里的静态 App 图标。手机首次使用页的 `AppMark` 用它。
+  - `Logo/Menu bar`：菜单栏模板图标（16 pt，单色）。Off 50% 透明；Waiting 圈是空心；Online 圈填实；Problem 右下角一个实心小点，周围留空隙。
+  - 正式的 iOS 和 macOS 图标是 [`icon/Oarlo.icon`](icon/Oarlo.icon)（Icon Composer 格式）：桨和圈两个 Liquid Glass 图层，浅色背景 `cyan-600`，深色背景 `zinc-900`，图层颜色都是 Tailwind 值。各模式的渲染在 [`icon/previews`](icon/previews)，用 `icon/make.py` 重新生成。实施时把它加进 Xcode 工程（或 NSH 的对应位置）即可。
 - **字体**：手机用 iOS 文字样式（SF Pro，中文苹方），桌面用 Inter（参考 my0 UI Kit），代码用 JetBrains Mono。
 - **多语言**：界面文案按多语言准备，中英对照写在各页文档里，改措辞时两种语言一起改。
 - **动效**：只用来说明变化（出现、离开、状态切换），开启「减弱动态效果」时全部即时完成。
