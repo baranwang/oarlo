@@ -193,6 +193,18 @@ Oarlo 手机端（iPhone 优先，iOS 27 Liquid Glass）。名词见 [glossary.m
 | 移除确认按钮 | 取消 / 移除 | Cancel / Remove |
 | 线路已更新 | 已更新 MacBook Pro 的线路 | Updated routes for MacBook Pro |
 | 操作失败 | 无法停止 agent · 重试 | Couldn't stop the agent · Retry |
+| 欢迎页提示 | 在主机上运行 oarlo pair 显示二维码。 | Run oarlo pair on your host to show a QR code. |
+| 出错页按钮 | 重试 / 换一种方式 | Retry / Try another way |
+| 连不上的标题 | 无法连接 MacBook Pro | Can't reach MacBook Pro |
+| 只有一台主机时的分组标题 | 会话 | Sessions |
+| 主机详情字段 | 名称 / 配对时间 / 系统 / 线路类型 / 最近连接 / 地址 | Name / Paired / System / Route type / Last connected / Address |
+| 手动添加字段 | 地址 / 配对码 | Address / Pairing code |
+| 被撤销后的按钮 | 重新配对 | Pair again |
+| 离线横幅按钮 | 立即重试 | Retry now |
+| 编辑顺序 | 编辑 / 完成 | Edit / Done |
+| 在主机上回答后的提示 | 已在主机上回答 | Answered on the host |
+| 主机页底部说明 | 拖动可调整首页上主机的顺序。 | Drag to change the order of hosts on the home screen. |
+| 添加主机说明 | 在主机上运行 oarlo pair，或打开 Oarlo 桌面端的「配对设备」。 | Run oarlo pair on the host, or open Pair device in the Oarlo desktop app. |
 
 ## 8. 不在 v1 里
 
