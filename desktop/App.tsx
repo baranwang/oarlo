@@ -1,48 +1,53 @@
+// Oarlo on the desktop: a menu-bar icon (no Dock icon), its popover, the settings window and
+// the pairing panel; the bridge runs inside the app. docs/design/desktop.md.
 import { effect, mount, View } from "nsh";
-import type { Bounds, Point, Size } from "nsh";
-import { displays, Tray, Window } from "nsh/desktop";
-import icon from "./tray.svg";
-import { Panel } from "./src/Panel";
-import { refresh, start, state } from "./src/state";
+import { Application, Tray, Window } from "nsh/desktop";
+import { t } from "nsh/i18n";
+import off from "./assets/menubar/offTemplate.svg";
+import waiting from "./assets/menubar/waitingTemplate.svg";
+import online from "./assets/menubar/onlineTemplate.svg";
+import problem from "./assets/menubar/problemTemplate.svg";
+import { PairPanel } from "./src/PairPanel";
+import { Popover } from "./src/Popover";
+import { loadLanguage, loadMenuBar, Settings, showInMenuBar } from "./src/Settings";
+import { onlineDevices, problems, refresh, serviceOn, setupDone, start, state } from "./src/state";
+import { openPairing, openPopover, openSettings, views } from "./src/windows";
+import { problemText } from "./src/ui";
 
-// A menu-bar app: no Dock icon (nsh.json `macos.activationPolicy`), and it keeps
-// running with no window open (`application.quitMode`).
-const size: Size = { width: 340, height: 600 };
+views.popover = Popover;
+views.settings = Settings;
+views.pairing = () => <PairPanel onDone={() => Window.get("pairing")?.close()} />;
 
-/** Below the icon, on its display, kept inside the visible area. */
-function atIcon(b: Bounds): Point {
-  const d = displays().find((d) => b.origin.x >= d.bounds.origin.x && b.origin.x < d.bounds.origin.x + d.bounds.size.width) ?? displays()[0];
-  if (!d) return { x: b.origin.x, y: b.origin.y + b.size.height };
-  const a = d.visibleBounds;
-  const x = Math.min(Math.max(b.origin.x + (b.size.width - size.width) / 2, a.origin.x), a.origin.x + a.size.width - size.width);
-  return { x, y: b.origin.y + b.size.height + 4 };
+/** The menu-bar icon's state: off, waiting (ring), online (filled), problem (notch and dot). */
+function trayState(): { icon: any; tip: string } {
+  if (!state()?.running || !serviceOn()) return { icon: off, tip: t("tray.off") };
+  const p = problems();
+  if (p.length > 0) {
+    const short = p[0].code === "port_in_use" ? t("problem.port_short", { port: p[0].port ?? 7600 }) : p[0].code === "route_down" ? problemText(p[0]) : t("problem.tunnel_short");
+    return { icon: problem, tip: t("tray.problem", { problem: short }) };
+  }
+  const n = onlineDevices().length;
+  return n > 0 ? { icon: online, tip: t("tray.online", { n }) } : { icon: waiting, tip: t("tray.waiting") };
 }
 
-function openPanel(bounds: Bounds | null) {
-  const existing = Window.get("panel");
-  if (existing) return existing.focus();
-  Window.open(Panel, {
-    id: "panel",
-    title: "Oarlo",
-    kind: bounds ? "popup" : "normal",
-    defaultSize: size,
-    ...(bounds ? { defaultPosition: atIcon(bounds) } : {}),
-  }).focus();
-}
-
-// The icon shows how many requests wait on the user.
 effect(() => {
-  const waiting = state()?.status?.waiting ?? 0;
-  Tray.set({
-    icon,
-    tooltip: "Oarlo",
-    title: waiting > 0 ? [{ text: ` ${waiting}` }] : undefined,
-    onClick: ({ bounds }) => openPanel(bounds),
-  });
+  if (!showInMenuBar()) return Tray.set(null);
+  const s = trayState();
+  Tray.set({ icon: s.icon, tooltip: s.tip, onClick: ({ bounds }) => openPopover(bounds) });
 });
 
-void start();
+// Opened again from Launchpad or Finder (and the only way in with the menu-bar icon off).
+Application.on("reopen", () => openSettings());
+
+void loadLanguage();
+void loadMenuBar();
+void start().then(() => {
+  // The first launch opens the set-up guide.
+  if (!setupDone()) openSettings("overview");
+});
 setInterval(() => void refresh(), 2000);
+
+export { openPairing };
 
 mount(() => (
   <Window id="main" open={false}>

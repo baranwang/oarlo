@@ -179,6 +179,25 @@ fn device_server() {
     });
     assert_eq!(ev["session"]["session_id"], "s1");
 
+    // A request answered from the device is in the host's activity log, with the tool.
+    let s2 = sock.clone();
+    let waiting = thread::spawn(move || {
+        let ev = json!({"session_id": "s1", "hook_event_name": "PermissionRequest", "tool_name": "Bash",
+                        "tool_input": {"command": "npm test"}, "cwd": "/p/app", "transcript_path": "/nope"});
+        hook::forward(&s2, &ev, None)
+    });
+    let pending = until(&mut ws, |v| v["type"] == "pending");
+    let id = pending["request"]["id"].clone();
+    send(
+        &mut ws,
+        json!({"rid": 9, "op": "answer", "id": id, "answer": {"allow": true}}),
+    );
+    assert!(until(&mut ws, |v| v["rid"] == 9)["error"].is_null());
+    waiting.join().unwrap().unwrap();
+    let log = local(&sock, json!({"op": "activity", "action": "allowed"}));
+    assert_eq!(log["activity"][0]["detail"], "Bash · npm test");
+    assert_eq!(log["activity"][0]["device_name"], "Test phone");
+
     // The host sees the device; a new route reaches it; revoking disconnects it.
     assert_eq!(local(&sock, json!({"op": "status"}))["devices"], 1);
     let d = &local(&sock, json!({"op": "devices"}))["devices"][0];

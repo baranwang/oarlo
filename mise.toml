@@ -10,6 +10,10 @@ run = "cargo run -p oarlo -- daemon"
 description = "Run the desktop menu-bar app"
 run = "nsh run desktop"
 
+[tasks.package-desktop]
+description = "Package the desktop app for macOS (unsigned) into target/package"
+run = "nsh package desktop/App.tsx --target macos --out target/package"
+
 [tasks.app]
 description = "Run the phone app on the iOS simulator"
 run = "nsh run app --target ios"

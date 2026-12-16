@@ -25,9 +25,12 @@ cargo build --release -p oarlo
 
 Then, on the computer, either the desktop app or the CLI:
 
-- **Desktop app** (`mise run desktop`): a menu-bar icon. It runs the bridge itself, and its
-  panel shows the pairing QR code and code, the paired devices and the live sessions, and installs
-  the Claude Code plugin, connects ChatGPT, and opens at login.
+- **Desktop app** (`mise run desktop`): a menu-bar icon (off / waiting / online / problem)
+  with a popover, and a settings window: overview with a connection diagram, devices
+  (revoke), routes (order, switches, Tailscale, private-network and public addresses,
+  Cloudflare tunnel), agents (Claude Code plugin, ChatGPT, Codex CLI), activity (what devices
+  did, 30 days), general (open at login, port, language, reset credentials, uninstall), the
+  pairing panel and a first-run guide. It runs the bridge itself. English and Chinese.
 - **CLI**, for those who don't want the app:
 
   ```bash
@@ -80,9 +83,13 @@ phone app ──WebSocket over a route (LAN, private network, tunnel)──▶ o
 ## Commands
 
 ```bash
-oarlo pair | devices | status
+oarlo pair | devices | status | routes | activity
 oarlo revoke <device>                  # id prefix is enough
-oarlo route add <wss://url> [--public] | route rm <url>
+oarlo reset-credentials                # every device pairs again
+oarlo route add <url> [--public] | route rm <url> | route off|on <url>
+oarlo tunnel setup                     # a Cloudflare Tunnel from your account
+oarlo tunnel add --token <t> [--url <https://host>] | tunnel rm | tunnel check
+oarlo service on|off | port <number>
 oarlo sessions | pending | watch
 oarlo send [--queue] <session> <text>   # id prefix is enough
 oarlo answer <id> allow | deny [reason] | pick "<question>=<label>"
@@ -103,11 +110,15 @@ scripts/e2e-app.sh              # app against two real bridges: pairing, a scrip
 ## Not in this version
 
 - Push notifications: the phone sees requests while the app is open.
-- A packaged desktop app: run it from the checkout for now (`nsh run desktop`); installing
-  the Claude plugin from it needs the `oarlo` CLI built in the checkout.
+- Signed, notarized builds. `mise run package-desktop` makes `Oarlo.app` (unsigned); installing
+  the Claude plugin from it needs the `oarlo` CLI (built in the checkout, or linked by
+  `oarlo install`).
 - In-app QR scanning: scan with the system camera, which opens the app.
+- Signing in to Tailscale inside Oarlo (phone or desktop): the entries are there and say so;
+  use the Tailscale app or Surge.
+- Cloudflare sign-in by OAuth: it needs an OAuth app registered with Cloudflare for a domain
+  of ours. The tunnel set-up uses an API token from a pre-filled template link instead.
 - Reordering hosts and routes by dragging: the edit mode moves them with up and down buttons.
-- The visual design: the app uses placeholder styles until the Figma tokens are settled.
 - Antigravity.
 - Handing a conversation from one agent to another.
 - Windows (Claude's session inbox is a named pipe there).

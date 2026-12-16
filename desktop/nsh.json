@@ -102,5 +102,6 @@
         "control": "#0a84ff"
       }
     }
-  }
+  },
+  "icon": "assets/appicon.png"
 }

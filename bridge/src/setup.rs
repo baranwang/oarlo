@@ -182,6 +182,21 @@ pub fn codex_desktop(force: bool) -> Result<(), String> {
     Ok(())
 }
 
+/// The agents' setup on this host, for the desktop's Agents page.
+pub fn agents() -> serde_json::Value {
+    let home = std::env::var("HOME").unwrap_or_default();
+    serde_json::json!({
+        "claude": {"plugin": bin_link().is_ok_and(|l| l.exists()), "cli": crate::host::on_path("claude")},
+        "chatgpt": {
+            "installed": Path::new(CHATGPT).exists(),
+            "running": chatgpt_running(),
+            "connected": chatgpt_running() && !chatgpt_private(),
+            "busy": codex_busy(&Path::new(&home).join(".codex/sessions")),
+        },
+        "codex_cli": crate::host::on_path("codex"),
+    })
+}
+
 /// Whether any Codex rollout file was written in the last 5 minutes.
 fn codex_busy(dir: &Path) -> bool {
     let recent = |p: &Path| {

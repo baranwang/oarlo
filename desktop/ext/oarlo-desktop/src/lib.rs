@@ -66,28 +66,28 @@ fn bridge(op: &str) -> Result<Value, String> {
 
 fn dispatch(op: &str, body: &Value) -> Result<Value, String> {
     match op {
-        // Everything the panel shows, in one poll.
+        // Everything the menu bar and the window show, in one poll; the pairing code only
+        // while the pairing panel is open (`{"pairing": true}`), so no code stays open idle.
         "state" => {
             let status = bridge("status").ok();
-            let sessions = bridge("sessions")
-                .map(|r| r["sessions"].clone())
-                .unwrap_or(json!([]));
-            // A pairing code stays the same across polls until it is used or nearly expires.
-            let pairing = bridge("pair_code").ok().map(|p| {
-                let link = p["link"].as_str().unwrap_or("");
-                json!({"link": link, "code": p["code"], "routes": p["host"]["routes"],
-                       "qr": setup::qr_rows(link).unwrap_or_default()})
-            });
-            let devices = bridge("devices").map(|r| r["devices"].clone()).unwrap_or(json!([]));
+            let pairing = (body["pairing"] == true)
+                .then(|| bridge("pair_code").ok())
+                .flatten()
+                .map(|mut p| {
+                    p["qr"] = json!(setup::qr_rows(p["link"].as_str().unwrap_or("")).unwrap_or_default());
+                    p
+                });
+            let routes = bridge("routes").unwrap_or(json!({"routes": [], "tailscale": false}));
             Ok(json!({
                 "running": status.is_some(),
                 "status": status,
-                "sessions": sessions,
+                "devices": bridge("devices").map(|r| r["devices"].clone()).unwrap_or(json!([])),
+                "routes": routes["routes"],
+                "tailscale_installed": routes["tailscale"],
+                "sessions": bridge("agents").ok(),
                 "pairing": pairing,
-                "devices": devices,
-                "plugin": setup::bin_link().is_ok_and(|l| l.exists()),
+                "agents": setup::agents(),
                 "cli": setup::find_cli().map(|p| p.display().to_string()),
-                "chatgpt_private": setup::chatgpt_private(),
             }))
         }
         "install" => {
@@ -97,15 +97,33 @@ fn dispatch(op: &str, body: &Value) -> Result<Value, String> {
             setup::install(body["configDir"].as_str(), None, &cli)?;
             Ok(json!({"ok": true}))
         }
-        "revoke" => {
-            let r = ipc::request(&ipc::socket_path(), &json!({"op": "revoke", "device": body["device"]}))
-                .map_err(|e| e.to_string())?;
-            r["error"].as_str().map_or(Ok(r.clone()), |e| Err(e.into()))
+        "uninstall_plugin" => {
+            setup::uninstall(body["configDir"].as_str())?;
+            Ok(json!({"ok": true}))
         }
         "codex_desktop" => {
             setup::codex_desktop(body["force"] == true)?;
             Ok(json!({"ok": true}))
         }
-        _ => Err(format!("unknown op {op}")),
+        // "Uninstall Oarlo…": the plugin, every pairing and the host's settings.
+        "uninstall_all" => {
+            let _ = setup::uninstall(None);
+            let _ = bridge("reset_credentials");
+            let home = ipc::home();
+            for f in ["devices.json", "routes.json", "settings.json", "tunnel.json", "activity.jsonl", "host.json"] {
+                let _ = std::fs::remove_file(home.join(f));
+            }
+            Ok(json!({"ok": true}))
+        }
+        // Everything else is the daemon's: routes, devices, service, port, tunnel, activity.
+        _ => {
+            let mut req = if body.is_object() { body.clone() } else { json!({}) };
+            req["op"] = op.into();
+            let reply = ipc::request(&ipc::socket_path(), &req).map_err(|e| e.to_string())?;
+            match reply["error"].as_str() {
+                Some(e) => Err(e.into()),
+                None => Ok(reply),
+            }
+        }
     }
 }
