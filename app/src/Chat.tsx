@@ -1,7 +1,21 @@
 import { List, signal, Text, View } from "nsh";
-import { Input, TextView } from "nsh/base";
+import { TextView } from "nsh/base";
 import { answer, chats, type Item, openChat, type Question, type Request, requests, send, sessions, stop } from "./bridge";
-import { agentName, Page, Pill } from "./ui";
+import {
+  agentName,
+  Button,
+  Card,
+  Code,
+  ErrorText,
+  Field,
+  Icon,
+  IconButton,
+  type IconName,
+  Notice,
+  Option,
+  Page,
+  StatusDot,
+} from "./ui";
 
 /** What a permission request is about, in one line. */
 export function describe(r: Request): string {
@@ -9,69 +23,97 @@ export function describe(r: Request): string {
   return i.command ?? i.file_path ?? i.url ?? i.description ?? i.pattern ?? JSON.stringify(i);
 }
 
-function Bubble(props: { item: Item }) {
+/** The icon of a tool call, by its name (Claude's and Codex's). */
+export function toolIcon(name = ""): IconName {
+  const n = name.toLowerCase();
+  if (/bash|shell|exec|command/.test(n)) return "terminal";
+  if (/edit|write|patch|notebook/.test(n)) return "file-pen";
+  if (/read|grep|glob|search|ls/.test(n)) return "search";
+  if (/web|fetch|url/.test(n)) return "globe";
+  return "wrench";
+}
+
+function Message(props: { item: Item }) {
   const i = () => props.item;
   const assistant = (
-    <View class="max-w-[95%] self-start">
-      <TextView selectable markdown={i().text ?? ""} class="text-[15px] text-foreground" />
+    <View selectable class="self-stretch">
+      <TextView selectable markdown={i().text ?? ""} class="text-base text-foreground" />
     </View>
   );
   const tool = (
-    <Text class="line-clamp-2 self-start font-mono text-xs text-muted-foreground">
-      {i().name} · {i().summary}
-    </Text>
+    <View class="flex-row items-start gap-2 self-stretch">
+      <Icon name={toolIcon(i().name)} tone="muted" />
+      <Text class="line-clamp-2 flex-1 text-xs text-muted-foreground">
+        <Text class="font-mono text-foreground">{i().name}</Text>
+        {` · ${i().summary ?? ""}`}
+      </Text>
+    </View>
   );
   return (
     <If when={i().role === "user"} else={<If when={i().role === "tool"} else={assistant}>{tool}</If>}>
-      <View selectable class="max-w-[85%] self-end rounded-2xl bg-primary px-3 py-2">
-        <Text class="text-[15px] text-primary-foreground">
-          {i().text}
-        </Text>
+      <View selectable class="max-w-[85%] self-end rounded-(--radius-card) bg-primary px-4 py-2 corner-squircle">
+        <Text class="text-base text-primary-foreground">{i().text}</Text>
       </View>
     </If>
   );
 }
 
-function Card(props: { request: Request; children: any }) {
+type Act = (a: any) => void;
+
+function Head(props: { title: string; position: string }) {
   return (
-    <View testID={`request-${props.request.id}`} class="gap-2 rounded-2xl border border-amber-500 bg-card p-3">
-      {props.children}
+    <View class="flex-row items-start gap-3">
+      <Text class="flex-1 text-base font-semibold text-foreground">{props.title}</Text>
+      <If when={props.position}>
+        <Text class="text-xs tabular-nums text-muted-foreground">{props.position}</Text>
+      </If>
     </View>
   );
 }
 
-function PermissionCard(props: { request: Request; act: (a: any) => void }) {
+function Actions(props: { no: string; yes: string; onNo: () => void; onYes: () => void; yesDisabled?: boolean }) {
   return (
-    <Card request={props.request}>
-      <Text class="text-sm font-semibold text-foreground">Allow {props.request.tool_name}?</Text>
-      <Text class="line-clamp-6 font-mono text-xs text-foreground">
-        {describe(props.request)}
-      </Text>
-      <View class="flex-row justify-end gap-2">
-        <Pill label="Deny" danger onPress={() => props.act({ deny: "Denied from phone" })} />
-        <Pill label="Allow" primary onPress={() => props.act({ allow: true })} />
-      </View>
-    </Card>
+    <View class="flex-row gap-2">
+      <Button label={props.no} onPress={props.onNo} class="flex-1" />
+      <Button label={props.yes} variant="primary" disabled={props.yesDisabled} onPress={props.onYes} class="flex-1" />
+    </View>
   );
 }
 
-function PlanCard(props: { request: Request; act: (a: any) => void }) {
+function PermissionCard(props: { request: Request; position: string; act: Act }) {
   return (
-    <Card request={props.request}>
-      <Text class="text-sm font-semibold text-foreground">Approve this plan?</Text>
+    <>
+      <Head title={`Allow ${props.request.tool_name}?`} position={props.position} />
+      <Code text={describe(props.request)} />
+      <Actions
+        no="Deny"
+        yes="Allow"
+        onNo={() => props.act({ deny: "Denied from phone" })}
+        onYes={() => props.act({ allow: true })}
+      />
+    </>
+  );
+}
+
+function PlanCard(props: { request: Request; position: string; act: Act }) {
+  return (
+    <>
+      <Head title="Approve this plan?" position={props.position} />
       <View class="max-h-72">
         <TextView selectable markdown={String(props.request.tool_input.plan ?? "")} class="text-sm text-foreground" />
       </View>
-      <View class="flex-row justify-end gap-2">
-        <Pill label="Keep planning" onPress={() => props.act({ deny: "Keep planning" })} />
-        <Pill label="Approve" primary onPress={() => props.act({ allow: true })} />
-      </View>
-    </Card>
+      <Actions
+        no="Keep planning"
+        yes="Approve"
+        onNo={() => props.act({ deny: "Keep planning" })}
+        onYes={() => props.act({ allow: true })}
+      />
+    </>
   );
 }
 
 /** One or more questions; each answer is an option's label or the user's own text. */
-function QuestionCard(props: { request: Request; act: (a: any) => void }) {
+function QuestionCard(props: { request: Request; position: string; act: Act }) {
   const questions = (): Question[] => props.request.tool_input.questions ?? [];
   const picked = signal<Record<string, string[]>>({});
   const other = signal<Record<string, string>>({});
@@ -87,49 +129,55 @@ function QuestionCard(props: { request: Request; act: (a: any) => void }) {
     if (questions().length === 1 && !q.multiSelect) submit();
   };
   return (
-    <Card request={props.request}>
+    <>
       <Each of={questions()}>
-        {(q) => (
+        {(q, i) => (
           <View class="gap-2">
-            <Text class="text-sm font-semibold text-foreground">{q().question}</Text>
-            <View class="flex-row flex-wrap gap-2">
-              <Each of={q().options ?? []}>
-                {(o) => (
-                  <Pill
-                    label={o().label}
-                    primary={(picked()[q().question] ?? []).includes(o().label)}
-                    onPress={() => pick(q(), o().label)}
-                  />
-                )}
-              </Each>
-            </View>
-            <Input
+            <Head title={q().question} position={i() === 0 ? props.position : ""} />
+            <Each of={q().options ?? []}>
+              {(o) => (
+                <Option
+                  label={o().label}
+                  description={o().description || undefined}
+                  selected={(picked()[q().question] ?? []).includes(o().label)}
+                  onPress={() => pick(q(), o().label)}
+                />
+              )}
+            </Each>
+            <Field
               value={other()[q().question] ?? ""}
               onChange={({ value }) => other.update((o) => ({ ...o, [q().question]: value }))}
               placeholder="Other answer"
-              class="rounded-lg border border-border px-3 py-2 text-sm text-foreground"
             />
           </View>
         )}
       </Each>
-      <View class="flex-row justify-end gap-2">
-        <Pill label="Skip" onPress={() => props.act({ deny: "The user skipped the question" })} />
-        <Pill label="Answer" primary disabled={!complete()} onPress={submit} />
-      </View>
-    </Card>
+      <Actions
+        no="Skip"
+        yes="Answer"
+        yesDisabled={!complete()}
+        onNo={() => props.act({ deny: "The user skipped the question" })}
+        onYes={submit}
+      />
+    </>
   );
 }
 
 export function Chat(props: { id: string }) {
   const session = () => sessions()[props.id];
+  const agent = () => (session() ? agentName(session()!.agent) : "The agent");
   // Newest first: the list is inverted.
   const items = () => [...(chats()[props.id] ?? [])].reverse();
   // One request at a time, oldest first; the rest wait their turn.
   const open = () => Object.values(requests()).filter((r) => r.session_id === props.id).sort((a, b) => a.id - b.id);
   const first = () => open().slice(0, 1);
+  const position = () => (open().length > 1 ? `1 of ${open().length}` : "");
   const draft = signal("");
   const error = signal<string | null>(null);
-  const busy = () => session()?.status === "working" || session()?.status === "waiting";
+  const status = () => session()?.status ?? "idle";
+  // An ended session keeps the title it had.
+  let lastTitle = "";
+  const title = () => (lastTitle = session()?.title || lastTitle) || "Session";
 
   const run = (p: Promise<unknown>) =>
     p.then(
@@ -144,57 +192,69 @@ export function Chat(props: { id: string }) {
     run(send(props.id, text));
   };
 
-  return (
-    <Page
-      title={session()?.title || "Session"}
-      right={
-        <If when={busy() && session()?.can_stop}>
-          <Text role="button" testID="stop" onPress={() => run(stop(props.id))} class="font-semibold text-destructive active:opacity-60">
-            Stop
-          </Text>
-        </If>
-      }
+  const activity = (
+    <If
+      when={session()}
+      else={<Notice title="This session has ended." />}
     >
+      <If when={status() !== "idle"}>
+        <Notice
+          lead={
+            <View class="w-6 items-center">
+              <StatusDot status={status()} />
+            </View>
+          }
+          title={status() === "waiting" ? `${agent()} needs you` : `${agent()} is working`}
+          action={
+            <If when={session()?.can_stop}>
+              <Button label="Stop" icon="square" variant="danger" size="sm" onPress={() => run(stop(props.id))} testID="stop" />
+            </If>
+          }
+        />
+      </If>
+    </If>
+  );
+
+  return (
+    <Page title={title()}>
       <View class="flex-1" style={{ paddingBottom: "env(keyboard-inset-height)" }}>
-        <If when={!session()}>
-          <View class="bg-muted px-4 py-2">
-            <Text class="text-sm text-muted-foreground">This session has ended.</Text>
-          </View>
-        </If>
         <List
           each={items()}
           inverted
           estimatedItemSize={48}
           style={{ flex: 1 }}
-          contentClass="gap-2 p-3"
+          contentClass="gap-3 px-4 py-4"
           keyboardDismissMode="interactive"
         >
-          {(i) => <Bubble item={i()} />}
+          {(i) => <Message item={i()} />}
         </List>
-        <View class="gap-2 border-t border-border px-3 py-2" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
-          <If when={open().length > 1}>
-            <Text class="text-xs text-muted-foreground">{open().length - 1} more waiting after this one</Text>
-          </If>
+        {activity}
+        <View class="gap-3 border-t border-border px-4 pt-3" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
           <Each of={first()} key={(r) => r.id}>
             {(r) => {
               const act = (a: any) => run(answer(r().id, a));
               return (
-                <If
-                  when={r().kind === "question"}
-                  else={
-                    <If when={r().kind === "plan"} else={<PermissionCard request={r()} act={act} />}>
-                      <PlanCard request={r()} act={act} />
-                    </If>
-                  }
-                >
-                  <QuestionCard request={r()} act={act} />
-                </If>
+                <Card testID={`request-${r().id}`}>
+                  <If
+                    when={r().kind === "question"}
+                    else={
+                      <If when={r().kind === "plan"} else={<PermissionCard request={r()} position={position()} act={act} />}>
+                        <PlanCard request={r()} position={position()} act={act} />
+                      </If>
+                    }
+                  >
+                    <QuestionCard request={r()} position={position()} act={act} />
+                  </If>
+                  <If when={open().length > 1}>
+                    <Text class="text-xs text-muted-foreground">{open().length - 1} more waiting after this one</Text>
+                  </If>
+                </Card>
               );
             }}
           </Each>
-          <If when={error()}>{(e) => <Text class="text-sm text-destructive">{e()}</Text>}</If>
-          <View class="flex-row items-end gap-2">
-            <Input
+          <If when={error()}>{(e) => <ErrorText text={e()} />}</If>
+          <View class="flex-row items-end gap-2 pb-3">
+            <Field
               testID="composer"
               value={draft()}
               onChange={({ value }) => draft.set(value)}
@@ -202,11 +262,21 @@ export function Chat(props: { id: string }) {
               multiline
               submitBehavior="submit"
               returnKeyType="send"
-              placeholder={session() ? `Message ${agentName(session()!.agent)}` : "Session ended"}
+              placeholder={session() ? `Message ${agent()}` : "Session ended"}
               readonly={!session()?.can_send}
-              class="max-h-32 flex-1 rounded-2xl border border-border bg-card px-3 py-2 text-[15px] text-foreground"
+              size="md"
+              class="flex-1"
             />
-            <Pill label="Send" primary disabled={!draft().trim() || !session()?.can_send} onPress={submit} testID="send" />
+            {/* centered on the field's one-line height */}
+            <View class="h-10 justify-center">
+              <IconButton
+                icon="arrow-up"
+                label="Send"
+                disabled={!draft().trim() || !session()?.can_send}
+                onPress={submit}
+                testID="send"
+              />
+            </View>
           </View>
         </View>
       </View>

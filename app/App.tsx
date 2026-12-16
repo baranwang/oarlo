@@ -17,7 +17,7 @@ void load();
 function App() {
   return (
     <If when={address()} else={<Pair />}>
-      <NavStack state={nav} style={{ flex: 1 }}>
+      <NavStack state={nav} class="flex-1 bg-background">
         {(route) => (route.name === "chat" ? <Chat id={route.id} /> : <Sessions />)}
       </NavStack>
     </If>
