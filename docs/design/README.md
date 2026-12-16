@@ -23,6 +23,7 @@
   - `live` 蓝色只用于运行中和停止。
   - `attention` 琥珀色只用于待处理的小标记。
 - **图标**：界面用 Remix Icons，agent 标识用 LobeHub Icons 的单色 SVG，都是 SVG，颜色由 token 决定。
+  - 待定：界面图标方向改为 [Kubai Icons](https://icons.kubai.design/) 多彩分层风格（每个图标一个主色，主色取自色板 token）。配色和暗色方案（`soft` 变体）还要调；悬停动效在 NSH 里怎么实现待查。试验稿在 Figma Desktop 页「Kubai 多彩图标试验」。
 - **字体**：手机用 iOS 文字样式（SF Pro，中文苹方），桌面用 Inter（参考 my0 UI Kit），代码用 JetBrains Mono。
 - **多语言**：界面文案按多语言准备，中英对照写在各页文档里，改措辞时两种语言一起改。
 - **动效**：只用来说明变化（出现、离开、状态切换），开启「减弱动态效果」时全部即时完成。
