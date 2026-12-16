@@ -8,7 +8,11 @@ use std::{
 
 const USAGE: &str = "usage: oarlo <command>
   daemon                           run the bridge daemon (Claude, Codex and the phone server)
-  pair                             show the QR code and address the phone app connects with
+  pair                             show a QR code, link and pairing code for a new device
+  devices                          list the paired devices
+  revoke <device>                  stop a device from connecting (id prefix is enough)
+  route add <wss://url> [--public] add a tunnel or public route devices can use
+  route rm <url>                   remove a route added by hand
   codex-desktop [--force]          relaunch the ChatGPT desktop app on the shared Codex
                                    app-server, so the bridge sees its threads (unofficial)
   install [--config-dir D] [--from S]
@@ -18,7 +22,7 @@ const USAGE: &str = "usage: oarlo <command>
                                    or baranwang/oarlo)
   uninstall [--config-dir D]       remove the plugin and the link
   hook                             Claude Code hook command (reads the hook JSON on stdin)
-  status                           bridge status: phones connected, Codex, sessions
+  status                           bridge status: devices connected, Codex, sessions
   sessions | pending               list sessions / open requests, questions and plans
   watch                            stream events as JSON lines until interrupted
   answer <id> allow                approve a request or a plan
@@ -43,6 +47,17 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("daemon") => daemon::serve(&ipc::socket_path(), daemon::Options::from_env())
             .map_err(|e| e.to_string()),
         Some("pair") => pair(),
+        Some("devices") => call(json!({"op": "devices"})),
+        Some("revoke") => {
+            call(json!({"op": "revoke", "device": arg(1).ok_or("revoke needs a device id")?}))
+        }
+        Some("route") => match (arg(1), arg(2)) {
+            (Some("add"), Some(url)) => {
+                call(json!({"op": "route_add", "url": url, "public": arg(3) == Some("--public")}))
+            }
+            (Some("rm"), Some(url)) => call(json!({"op": "route_remove", "url": url})),
+            _ => Err("usage: oarlo route add <wss://url> [--public] | oarlo route rm <url>".into()),
+        },
         Some("codex-desktop") => codex_desktop(arg(1) == Some("--force")),
         Some("hook") => {
             hook::run();
@@ -150,18 +165,36 @@ fn uninstall(args: &[String]) -> Result<(), String> {
 }
 
 fn pair() -> Result<(), String> {
-    let p = setup::pairing()?;
-    println!("{}", setup::qr_text(&p.link)?);
-    println!("Scan this with the iPhone Camera, or paste one of these into the Oarlo app:");
-    for r in &p.remote {
-        println!("  {r}    (Tailscale)");
+    let r = ipc::request(&ipc::socket_path(), &json!({"op": "pair_code"})).map_err(daemon_error)?;
+    if let Some(e) = r["error"].as_str() {
+        return Err(e.into());
     }
-    println!("  {}    (this Mac only, e.g. the iOS simulator)", p.local);
-    if p.remote.is_empty() {
-        println!(
-            "No Tailscale address found: to reach this Mac from your phone, install Tailscale on both, sign in, then restart the daemon."
-        );
+    let link = r["link"].as_str().unwrap_or("");
+    println!("{}", setup::qr_text(link)?);
+    println!("Scan this with the phone's camera, or in the Oarlo app paste the link:\n  {link}\n");
+    println!(
+        "Or enter an address and the pairing code {}:",
+        r["code"].as_str().unwrap_or("")
+    );
+    let routes = r["host"]["routes"].as_array().cloned().unwrap_or_default();
+    for route in &routes {
+        let label = route["label"]
+            .as_str()
+            .unwrap_or(match route["type"].as_str() {
+                Some("lan") => "Local network",
+                Some("private") => "Private network",
+                Some("tunnel") => "Tunnel",
+                _ => "Public address",
+            });
+        println!("  {}    ({label})", route["url"].as_str().unwrap_or(""));
     }
+    if routes.is_empty() {
+        println!("  (no route: this host has no local or private-network address)");
+    }
+    println!(
+        "The code is valid for {} minutes and works once.",
+        r["expires_in"].as_u64().unwrap_or(600).div_ceil(60)
+    );
     Ok(())
 }
 

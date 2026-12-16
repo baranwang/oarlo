@@ -1,199 +1,221 @@
+// A session: its transcript, the requests floating over the composer, and the
+// composer. docs/design/mobile.md §4.3.
 import { List, signal, Text, View } from "nsh";
 import { Input, TextView } from "nsh/base";
-import { answer, chats, type Item, openChat, type Question, type Request, requests, send, sessions, stop } from "./bridge";
-import { agentName, Page, Pill } from "./ui";
+import { t } from "nsh/i18n";
+import { answer, answeredOnHost, chatKey, chats, hostById, hostName, type Item, links, openChat, type Question, type Request, requests, send, sessions, stop } from "./hosts";
+import arrowUp from "../assets/icons/arrow-up-line.svg";
+import stopIcon from "../assets/icons/stop-fill.svg";
+import chevronDown from "../assets/icons/arrow-down-s-line.svg";
+import { agentName, Button, describe, Icon, Page, permissionTitle, shortPath, toolIcon } from "./ui";
 
-/** What a permission request is about, in one line. */
-export function describe(r: Request): string {
-  const i = r.tool_input ?? {};
-  return i.command ?? i.file_path ?? i.url ?? i.description ?? i.pattern ?? JSON.stringify(i);
-}
-
-function Bubble(props: { item: Item }) {
+function Bubble(props: { item: Item; fromHostLabel: boolean }) {
   const i = () => props.item;
   const assistant = (
     <View class="max-w-[95%] self-start">
-      <TextView selectable markdown={i().text ?? ""} class="text-[15px] text-foreground" />
+      <TextView selectable markdown={i().text ?? ""} class="text-[16px] text-foreground" />
     </View>
   );
   const tool = (
-    <Text class="line-clamp-2 self-start font-mono text-xs text-muted-foreground">
-      {i().name} · {i().summary}
-    </Text>
+    <View class="flex-row items-center gap-2 self-start">
+      <Icon src={toolIcon(i().name)} class="h-4 w-4 tint-muted-foreground" />
+      <Text class="line-clamp-1 text-[14px] text-muted-foreground">
+        <Text class="font-semibold text-foreground">{i().name}</Text> <Text class="font-mono">{i().summary}</Text>
+      </Text>
+    </View>
   );
   return (
     <If when={i().role === "user"} else={<If when={i().role === "tool"} else={assistant}>{tool}</If>}>
-      <View selectable class="max-w-[85%] self-end rounded-2xl bg-primary px-3 py-2">
-        <Text class="text-[15px] text-primary-foreground">
-          {i().text}
-        </Text>
+      <View class="max-w-[85%] items-end gap-1 self-end">
+        <If when={props.fromHostLabel}>
+          <Text class="text-[12px] text-muted-foreground">{t("chat.from_host")}</Text>
+        </If>
+        <View selectable class="rounded-3xl bg-muted px-4 py-2">
+          <Text class="text-[16px] text-foreground">{i().text}</Text>
+        </View>
       </View>
     </If>
   );
 }
 
-function Card(props: { request: Request; children: any }) {
+/** The header of a request card: its kind, place in the queue, and the hide button. */
+function CardHead(props: { r: Request; total: number; onHide: () => void }) {
   return (
-    <View testID={`request-${props.request.id}`} class="gap-2 rounded-2xl border border-amber-500 bg-card p-3">
-      {props.children}
+    <View class="flex-row items-center gap-2">
+      <Text class="text-[13px] font-semibold text-amber-600">{t(`kind.${props.r.kind}`)}</Text>
+      <If when={props.total > 1}>
+        <Text testID="queue" class="text-[13px] text-muted-foreground">{t("req.queue", { n: 1, total: props.total })}</Text>
+      </If>
+      <View class="flex-1" />
+      <View role="button" accessibilityLabel={t("req.collapse")} testID="hide-request" onPress={props.onHide} class="active:opacity-60">
+        <Icon src={chevronDown} class="h-5 w-5 tint-muted-foreground" />
+      </View>
     </View>
   );
 }
 
-function PermissionCard(props: { request: Request; act: (a: any) => void }) {
+function PermissionBody(props: { r: Request; cwd: string; act: (a: any) => void }) {
   return (
-    <Card request={props.request}>
-      <Text class="text-sm font-semibold text-foreground">Allow {props.request.tool_name}?</Text>
-      <Text class="line-clamp-6 font-mono text-xs text-foreground">
-        {describe(props.request)}
-      </Text>
+    <View class="gap-2">
+      <Text class="text-[17px] font-semibold text-foreground">{permissionTitle(props.r)}</Text>
+      <Text class="text-[13px] text-muted-foreground">{t("perm.detail", { tool: props.r.tool_name, cwd: shortPath(props.cwd) })}</Text>
+      <Text class="line-clamp-8 rounded-xl bg-muted p-3 font-mono text-[13px] text-foreground">{describe(props.r)}</Text>
       <View class="flex-row justify-end gap-2">
-        <Pill label="Deny" danger onPress={() => props.act({ deny: "Denied from phone" })} />
-        <Pill label="Allow" primary onPress={() => props.act({ allow: true })} />
+        <Button label={t("perm.deny")} onPress={() => props.act({ deny: "Denied from the phone" })} />
+        <Button label={t("perm.allow")} primary onPress={() => props.act({ allow: true })} />
       </View>
-    </Card>
+    </View>
   );
 }
 
-function PlanCard(props: { request: Request; act: (a: any) => void }) {
+function PlanBody(props: { r: Request; act: (a: any) => void }) {
   return (
-    <Card request={props.request}>
-      <Text class="text-sm font-semibold text-foreground">Approve this plan?</Text>
+    <View class="gap-2">
+      <Text class="text-[17px] font-semibold text-foreground">{t("plan.title")}</Text>
       <View class="max-h-72">
-        <TextView selectable markdown={String(props.request.tool_input.plan ?? "")} class="text-sm text-foreground" />
+        <TextView selectable markdown={String(props.r.tool_input.plan ?? "")} class="text-[15px] text-foreground" />
       </View>
       <View class="flex-row justify-end gap-2">
-        <Pill label="Keep planning" onPress={() => props.act({ deny: "Keep planning" })} />
-        <Pill label="Approve" primary onPress={() => props.act({ allow: true })} />
+        <Button label={t("plan.keep")} onPress={() => props.act({ deny: "Keep planning" })} />
+        <Button label={t("plan.approve")} primary onPress={() => props.act({ allow: true })} />
       </View>
-    </Card>
+    </View>
   );
 }
 
-/** One or more questions; each answer is an option's label or the user's own text. */
-function QuestionCard(props: { request: Request; act: (a: any) => void }) {
-  const questions = (): Question[] => props.request.tool_input.questions ?? [];
+/** One question at a time; each answer is an option's label or the user's own text. */
+function QuestionBody(props: { r: Request; act: (a: any) => void }) {
+  const questions = (): Question[] => props.r.tool_input.questions ?? [];
+  const at = signal(0);
   const picked = signal<Record<string, string[]>>({});
   const other = signal<Record<string, string>>({});
-  const chosen = (q: Question) => (other()[q.question]?.trim() ? [other()[q.question].trim()] : (picked()[q.question] ?? []));
-  const complete = () => questions().every((q) => chosen(q).length > 0);
-  const submit = () => props.act({ answers: Object.fromEntries(questions().map((q) => [q.question, chosen(q).join(", ")])) });
-  const pick = (q: Question, label: string) => {
-    const now = picked()[q.question] ?? [];
-    const next = q.multiSelect ? (now.includes(label) ? now.filter((l) => l !== label) : [...now, label]) : [label];
-    picked.update((p) => ({ ...p, [q.question]: next }));
-    other.update((o) => ({ ...o, [q.question]: "" }));
-    // A single single-choice question is answered by its tap.
-    if (questions().length === 1 && !q.multiSelect) submit();
+  const q = () => questions()[at()];
+  const chosen = (x: Question) => (other()[x.question]?.trim() ? [other()[x.question].trim()] : (picked()[x.question] ?? []));
+  const isPicked = (label: string) => (picked()[q()?.question] ?? []).includes(label);
+  const last = () => at() >= questions().length - 1;
+  const submit = () => props.act({ answers: Object.fromEntries(questions().map((x) => [x.question, chosen(x).join(", ")])) });
+  const forward = () => (last() ? submit() : at.set(at() + 1));
+  const pick = (label: string) => {
+    const x = q();
+    const now = picked()[x.question] ?? [];
+    picked.update((p) => ({ ...p, [x.question]: x.multiSelect ? (now.includes(label) ? now.filter((l) => l !== label) : [...now, label]) : [label] }));
+    other.update((o) => ({ ...o, [x.question]: "" }));
   };
   return (
-    <Card request={props.request}>
-      <Each of={questions()}>
-        {(q) => (
-          <View class="gap-2">
-            <Text class="text-sm font-semibold text-foreground">{q().question}</Text>
-            <View class="flex-row flex-wrap gap-2">
-              <Each of={q().options ?? []}>
-                {(o) => (
-                  <Pill
-                    label={o().label}
-                    primary={(picked()[q().question] ?? []).includes(o().label)}
-                    onPress={() => pick(q(), o().label)}
-                  />
-                )}
-              </Each>
-            </View>
-            <Input
-              value={other()[q().question] ?? ""}
-              onChange={({ value }) => other.update((o) => ({ ...o, [q().question]: value }))}
-              placeholder="Other answer"
-              class="rounded-lg border border-border px-3 py-2 text-sm text-foreground"
-            />
+    <View class="gap-2">
+      <If when={questions().length > 1}>
+        <Text class="text-[13px] text-muted-foreground">{t("q.progress", { n: at() + 1, total: questions().length })}</Text>
+      </If>
+      <Text class="text-[17px] font-semibold text-foreground">{q()?.question ?? ""}</Text>
+      <If when={q()?.multiSelect}>
+        <Text class="text-[13px] text-muted-foreground">{t("q.choose_any")}</Text>
+      </If>
+      <Each of={q()?.options ?? []}>
+        {(o) => (
+          <View
+            role="button"
+            accessibilityLabel={o().label}
+            accessibilityState={{ selected: isPicked(o().label) }}
+            onPress={() => pick(o().label)}
+            class={`gap-0.5 rounded-2xl border px-4 py-2 active:opacity-70 ${isPicked(o().label) ? "border-primary bg-muted" : "border-border"}`}
+          >
+            <Text class="text-[16px] text-foreground">{o().label}</Text>
+            <If when={o().description}>
+              <Text class="text-[13px] text-muted-foreground">{o().description}</Text>
+            </If>
           </View>
         )}
       </Each>
+      <Input
+        value={other()[q()?.question] ?? ""}
+        onChange={({ value }) => other.update((o) => ({ ...o, [q().question]: value }))}
+        placeholder={t("q.other")}
+        class="rounded-2xl border border-border px-4 py-2 text-[16px] text-foreground"
+      />
       <View class="flex-row justify-end gap-2">
-        <Pill label="Skip" onPress={() => props.act({ deny: "The user skipped the question" })} />
-        <Pill label="Answer" primary disabled={!complete()} onPress={submit} />
+        <Button label={t("q.skip")} onPress={() => props.act({ deny: "The user skipped the question" })} />
+        <Button label={last() ? t("q.send") : t("q.next")} primary disabled={!q() || chosen(q()).length === 0} onPress={forward} testID="send-answer" />
       </View>
-    </Card>
+    </View>
   );
 }
 
-export function Chat(props: { id: string }) {
-  const session = () => sessions()[props.id];
-  // Newest first: the list is inverted.
-  const items = () => [...(chats()[props.id] ?? [])].reverse();
-  // One request at a time, oldest first; the rest wait their turn.
-  const open = () => Object.values(requests()).filter((r) => r.session_id === props.id).sort((a, b) => a.id - b.id);
+export function Chat(props: { host: string; id: string }) {
+  const key = chatKey(props.host, props.id);
+  const session = () => sessions()[props.host]?.[props.id];
+  const host = () => hostById(props.host);
+  const online = () => links()[props.host]?.status === "online";
+  const items = () => [...(chats()[key] ?? [])].reverse(); // newest first: the list is inverted
+  const open = () => Object.values(requests()[props.host] ?? {}).filter((r) => r.session_id === props.id).sort((a, b) => a.id - b.id);
   const first = () => open().slice(0, 1);
+  const hidden = signal<number | null>(null);
   const draft = signal("");
   const error = signal<string | null>(null);
-  const busy = () => session()?.status === "working" || session()?.status === "waiting";
+  const ended = () => !session() || !!session()?.ended;
+  const working = () => session()?.status === "working" && !ended();
+  const canSend = () => online() && !ended() && !!session()?.can_send;
 
-  const run = (p: Promise<unknown>) =>
-    p.then(
-      () => error.set(null),
-      (e) => error.set(String(e?.message ?? e)),
-    );
-  run(openChat(props.id));
+  const run = (p: Promise<unknown>, failure: string) => p.then(() => error.set(null), () => error.set(failure));
+  void openChat(props.host, props.id).catch(() => {});
   const submit = () => {
     const text = draft().trim();
-    if (!text) return;
+    if (!text || !canSend()) return;
     draft.set("");
-    run(send(props.id, text));
+    void run(send(props.host, props.id, text), t("err.send"));
   };
+  const action = () => (working() && !draft().trim() ? "stop" : "send");
+  const press = () => {
+    if (action() === "send") submit();
+    else if (session()?.can_stop) void run(stop(props.host, props.id), t("err.stop"));
+  };
+  const placeholder = () => (ended() ? t("chat.ended") : !online() ? t("chat.offline") : t("chat.placeholder", { agent: agentName(session()!.agent) }));
+  const subtitle = () => `${host() ? hostName(host()!) : ""} · ${shortPath(session()?.cwd ?? "")}`;
+  const endedAt = () => new Date(session()?.ended ?? Date.now()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  const lit = () => action() === "stop" || (canSend() && !!draft().trim());
 
   return (
-    <Page
-      title={session()?.title || "Session"}
-      right={
-        <If when={busy() && session()?.can_stop}>
-          <Text role="button" testID="stop" onPress={() => run(stop(props.id))} class="font-semibold text-destructive active:opacity-60">
-            Stop
-          </Text>
-        </If>
-      }
-    >
+    <Page title={session()?.title || shortPath(session()?.cwd ?? "")} subtitle={subtitle()} testID="chat">
       <View class="flex-1" style={{ paddingBottom: "env(keyboard-inset-height)" }}>
-        <If when={!session()}>
-          <View class="bg-muted px-4 py-2">
-            <Text class="text-sm text-muted-foreground">This session has ended.</Text>
-          </View>
-        </If>
-        <List
-          each={items()}
-          inverted
-          estimatedItemSize={48}
-          style={{ flex: 1 }}
-          contentClass="gap-2 p-3"
-          keyboardDismissMode="interactive"
-        >
-          {(i) => <Bubble item={i()} />}
+        <List each={items()} inverted estimatedItemSize={48} style={{ flex: 1 }} contentClass="gap-3 px-5 py-3" keyboardDismissMode="interactive">
+          {(i) => <Bubble item={i()} fromHostLabel={i().role === "user" && !i().origin && session()?.agent === "claude"} />}
         </List>
-        <View class="gap-2 border-t border-border px-3 py-2" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
-          <If when={open().length > 1}>
-            <Text class="text-xs text-muted-foreground">{open().length - 1} more waiting after this one</Text>
+        <View class="gap-2 px-4 pb-2" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
+          <If when={working()}>
+            <Text testID="working" class="text-[14px] text-muted-foreground">{t("chat.working")}</Text>
+          </If>
+          <If when={session()?.ended}>
+            <Text class="self-center text-[13px] text-muted-foreground">{t("chat.ended_at", { time: endedAt() })}</Text>
+          </If>
+          <If when={answeredOnHost()[key] && open().length === 0}>
+            <Text testID="answered-on-host" class="self-center rounded-full bg-muted px-3 py-1 text-[13px] text-muted-foreground">{t("chat.answered_on_host")}</Text>
           </If>
           <Each of={first()} key={(r) => r.id}>
             {(r) => {
-              const act = (a: any) => run(answer(r().id, a));
+              const act = (a: any) => void run(answer(props.host, r().id, a), t("err.answer"));
+              const body = (
+                <If when={r().kind === "question"} else={<If when={r().kind === "plan"} else={<PermissionBody r={r()} cwd={session()?.cwd ?? ""} act={act} />}><PlanBody r={r()} act={act} /></If>}>
+                  <QuestionBody r={r()} act={act} />
+                </If>
+              );
               return (
                 <If
-                  when={r().kind === "question"}
+                  when={hidden() !== r().id}
                   else={
-                    <If when={r().kind === "plan"} else={<PermissionCard request={r()} act={act} />}>
-                      <PlanCard request={r()} act={act} />
-                    </If>
+                    <View role="button" testID="request-chip" onPress={() => hidden.set(null)} class="self-start rounded-full bg-muted px-3 py-1 active:opacity-60">
+                      <Text class="text-[13px] text-amber-600">{t(`req.chip.${r().kind}`)}</Text>
+                    </View>
                   }
                 >
-                  <QuestionCard request={r()} act={act} />
+                  <View testID={`request-${r().id}`} class="gap-2 rounded-3xl border border-border bg-card p-4">
+                    <CardHead r={r()} total={open().length} onHide={() => hidden.set(r().id)} />
+                    {body}
+                  </View>
                 </If>
               );
             }}
           </Each>
-          <If when={error()}>{(e) => <Text class="text-sm text-destructive">{e()}</Text>}</If>
-          <View class="flex-row items-end gap-2">
+          <If when={error()}>{(e) => <Text class="text-[13px] text-destructive">{e()}</Text>}</If>
+          <View class="flex-row items-end gap-2 rounded-3xl border border-border bg-card px-3 py-2">
             <Input
               testID="composer"
               value={draft()}
@@ -202,11 +224,19 @@ export function Chat(props: { id: string }) {
               multiline
               submitBehavior="submit"
               returnKeyType="send"
-              placeholder={session() ? `Message ${agentName(session()!.agent)}` : "Session ended"}
-              readonly={!session()?.can_send}
-              class="max-h-32 flex-1 rounded-2xl border border-border bg-card px-3 py-2 text-[15px] text-foreground"
+              placeholder={placeholder()}
+              readonly={!canSend()}
+              class="max-h-32 flex-1 py-1 text-[16px] text-foreground"
             />
-            <Pill label="Send" primary disabled={!draft().trim() || !session()?.can_send} onPress={submit} testID="send" />
+            <View
+              role="button"
+              testID={action()}
+              accessibilityLabel={action() === "stop" ? t("chat.stop") : t("chat.send")}
+              onPress={press}
+              class={`h-8 w-8 items-center justify-center rounded-full active:opacity-60 ${action() === "stop" ? "bg-blue-500" : lit() ? "bg-primary" : "bg-muted"}`}
+            >
+              <Icon src={action() === "stop" ? stopIcon : arrowUp} class={`h-4 w-4 ${lit() ? "tint-white" : "tint-muted-foreground"}`} />
+            </View>
           </View>
         </View>
       </View>

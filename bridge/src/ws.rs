@@ -21,6 +21,12 @@ pub fn pump<S: Read + Write>(
     loop {
         while let Ok(v) = out.try_recv() {
             ws.send(Message::text(v.to_string()))?;
+            // A message marked `"close": true` is the last: the connection ends after it.
+            if v["close"] == true {
+                let _ = ws.close(None);
+                let _ = ws.flush();
+                return Ok(());
+            }
         }
         match ws.read() {
             Ok(Message::Text(t)) => on_text(t.as_str()),

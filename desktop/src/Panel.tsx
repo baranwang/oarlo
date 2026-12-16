@@ -70,16 +70,16 @@ export function Panel() {
     }
   };
   const st = () => state();
-  const phones = () => st()?.status?.phones ?? 0;
+  const phones = () => st()?.status?.devices ?? 0;
   const headline = () =>
     !st()?.running
       ? mode() === "starting"
         ? "Starting the bridge…"
         : "The bridge is not running"
       : phones() > 0
-        ? `Bridge running · ${phones()} phone${phones() > 1 ? "s" : ""} connected`
-        : "Bridge running · no phone connected";
-  const address = () => st()?.pairing?.remote[0] ?? st()?.pairing?.local ?? "";
+        ? `Bridge running · ${phones()} device${phones() > 1 ? "s" : ""} online`
+        : "Bridge running · no device online";
+  const link = () => st()?.pairing?.link ?? "";
   return (
     <View class="flex-1 gap-3 bg-background p-4">
       <Row>
@@ -98,11 +98,16 @@ export function Panel() {
           <View class="gap-2">
             <Qr rows={p().qr} />
             <Text class="text-center text-[11px] text-muted-foreground">
-              {p().remote.length > 0 ? "Scan with the iPhone Camera to pair." : "No Tailscale address: the phone can only reach this Mac once Tailscale is on."}
+              {p().routes.length > 0
+                ? `Scan with the phone's camera, or enter an address and the code ${p().code}.`
+                : "No local or private-network address: devices cannot reach this host yet."}
             </Text>
+            <Each of={p().routes}>
+              {(r) => <Text class="text-center font-mono text-[11px] text-muted-foreground">{r().url}</Text>}
+            </Each>
             <Row>
-              <Text class="line-clamp-1 flex-1 font-mono text-[11px] text-muted-foreground">{address()}</Text>
-              <Button label="Copy" onPress={() => void Clipboard.writeText(address())} testID="copy" />
+              <Text testID="code" class="flex-1 font-mono text-[13px] text-foreground">{p().code}</Text>
+              <Button label="Copy link" onPress={() => void Clipboard.writeText(link())} testID="copy" />
             </Row>
           </View>
         )}
@@ -122,6 +127,21 @@ export function Panel() {
           </Each>
         </If>
       </View>
+
+      <If when={(st()?.devices.length ?? 0) > 0}>
+        <View class="gap-1">
+          <Text class="text-[11px] font-semibold uppercase text-muted-foreground">Devices</Text>
+          <Each of={st()?.devices ?? []} key={(d) => d.id}>
+            {(d) => (
+              <Row>
+                <View class={`h-1.5 w-1.5 rounded-full ${d().online ? "bg-green-500" : "bg-neutral-400"}`} />
+                <Text class="line-clamp-1 flex-1 text-[12px] text-foreground">{d().name}</Text>
+                <Button label="Revoke" onPress={() => void act("revoke", { device: d().id }, `${d().name} can no longer connect.`)} testID={`revoke-${d().id}`} />
+              </Row>
+            )}
+          </Each>
+        </View>
+      </If>
 
       <View class="gap-2 border-t border-border pt-3">
         <Row>

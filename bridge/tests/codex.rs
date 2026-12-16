@@ -114,6 +114,7 @@ fn start(dir: &Path) -> (PathBuf, mpsc::Receiver<Value>) {
             daemon::Options {
                 codex_sock: Some(csock),
                 listen: vec![],
+                auto_listen: false,
             },
         )
         .unwrap()

@@ -1,39 +1,11 @@
-//! Setting the bridge up on this computer: the pairing address for the phone, the
-//! Claude Code plugin, and pointing the ChatGPT desktop app at the shared Codex
+//! Setting the bridge up on this computer: QR codes for pairing, the Claude Code plugin, and pointing the ChatGPT desktop app at the shared Codex
 //! app-server. Used by the `oarlo` CLI and the desktop app.
-use crate::{ipc, server};
 use std::{
     path::{Path, PathBuf},
     process::{Command, Stdio},
     thread,
     time::Duration,
 };
-
-/// What the phone connects with: the Tailscale addresses first, then localhost.
-pub struct Pairing {
-    pub remote: Vec<String>,
-    pub local: String,
-    /// `oarlo://pair?url=<best address>`, the QR code's content.
-    pub link: String,
-}
-
-pub fn pairing() -> Result<Pairing, String> {
-    let token = server::token(&ipc::home()).map_err(|e| e.to_string())?;
-    let remote: Vec<String> = server::tailscale_ips()
-        .iter()
-        .map(|ip| format!("ws://{ip}:{}/?token={token}", server::PORT))
-        .collect();
-    let local = format!("ws://127.0.0.1:{}/?token={token}", server::PORT);
-    let link = format!(
-        "oarlo://pair?url={}",
-        encode(remote.first().unwrap_or(&local))
-    );
-    Ok(Pairing {
-        remote,
-        local,
-        link,
-    })
-}
 
 /// The QR code of `text` as rows of `'1'` (dark) and `'0'`, without a quiet zone.
 pub fn qr_rows(text: &str) -> Result<Vec<String>, String> {
@@ -61,7 +33,7 @@ pub fn qr_text(text: &str) -> Result<String, String> {
 }
 
 /// Percent-encodes everything but URL-safe characters, for a query value.
-fn encode(s: &str) -> String {
+pub fn encode(s: &str) -> String {
     s.bytes()
         .map(|b| match b {
             b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' => {

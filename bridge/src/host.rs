@@ -1,0 +1,511 @@
+//! This host as devices see it: its identity, the routes that reach it, the devices
+//! paired with it, and the pairing codes that let a new device in.
+//! Terms follow docs/design/glossary.md (host, device, route, pair, revoke).
+//!
+//! Files under the bridge home:
+//! - `host.json`: `{"id": "...", "name": "..."}`; the id is made once, the name optional
+//! - `devices.json`: the paired devices and their credentials (mode 600)
+//! - `routes.json`: routes added by hand, `[{"type": "tunnel", "url": "wss://..."}]`
+use hmac::{Hmac, Mac};
+use serde_json::{Value, json};
+use sha2::Sha256;
+use std::{
+    fs,
+    io::{self, Read, Write},
+    net::{IpAddr, Ipv4Addr, SocketAddr},
+    os::unix::fs::OpenOptionsExt,
+    path::Path,
+    process::Command,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+
+pub const PORT: u16 = 7600;
+/// How long a pairing code is valid.
+pub const CODE_TTL: Duration = Duration::from_secs(600);
+/// Wrong codes allowed before every open code is dropped.
+const CODE_ATTEMPTS: u32 = 5;
+
+pub fn random_hex(bytes: usize) -> String {
+    let mut b = vec![0u8; bytes];
+    if fs::File::open("/dev/urandom")
+        .and_then(|mut f| f.read_exact(&mut b))
+        .is_err()
+    {
+        // Never expected on macOS or Linux; fall back to the clock rather than fail.
+        let n = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_nanos());
+        b = n
+            .to_le_bytes()
+            .iter()
+            .cycle()
+            .take(bytes)
+            .copied()
+            .collect();
+    }
+    hex::encode(b)
+}
+
+fn now() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+fn write_private(path: &Path, text: &str) -> io::Result<()> {
+    let tmp = path.with_extension("tmp");
+    let mut f = fs::OpenOptions::new()
+        .write(true)
+        .create(true)
+        .truncate(true)
+        .mode(0o600)
+        .open(&tmp)?;
+    f.write_all(text.as_bytes())?;
+    fs::rename(tmp, path)
+}
+
+fn read_json(path: &Path) -> Value {
+    fs::read_to_string(path)
+        .ok()
+        .and_then(|t| serde_json::from_str(&t).ok())
+        .unwrap_or(Value::Null)
+}
+
+fn run(cmd: &str, args: &[&str]) -> Option<String> {
+    let out = Command::new(cmd).args(args).output().ok()?;
+    let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
+    (out.status.success() && !s.is_empty()).then_some(s)
+}
+
+/// The host's id, made on first use.
+pub fn id(home: &Path) -> String {
+    let path = home.join("host.json");
+    let mut v = read_json(&path);
+    if let Some(id) = v["id"].as_str() {
+        return id.to_string();
+    }
+    let id = random_hex(16);
+    if !v.is_object() {
+        v = json!({});
+    }
+    v["id"] = id.clone().into();
+    let _ = write_private(&path, &v.to_string());
+    id
+}
+
+/// The name devices show: `host.json`'s `name`, else the computer's name.
+pub fn name(home: &Path) -> String {
+    if let Some(n) = read_json(&home.join("host.json"))["name"].as_str() {
+        return n.to_string();
+    }
+    if cfg!(target_os = "macos")
+        && let Some(n) = run("scutil", &["--get", "ComputerName"])
+    {
+        return n;
+    }
+    run("hostname", &[]).unwrap_or_else(|| "Host".into())
+}
+
+/// `mac`, `linux` (a desktop), `server` (no display) or `windows`.
+pub fn kind() -> &'static str {
+    if cfg!(target_os = "macos") {
+        "mac"
+    } else if cfg!(windows) {
+        "windows"
+    } else if std::env::var_os("DISPLAY").is_some() || std::env::var_os("WAYLAND_DISPLAY").is_some()
+    {
+        "linux"
+    } else {
+        "server"
+    }
+}
+
+/// The operating system and its version, e.g. "macOS 27.3".
+pub fn system() -> String {
+    if cfg!(target_os = "macos") {
+        return run("sw_vers", &["-productVersion"])
+            .map_or("macOS".into(), |v| format!("macOS {v}"));
+    }
+    let release = fs::read_to_string("/etc/os-release").unwrap_or_default();
+    release
+        .lines()
+        .find_map(|l| l.strip_prefix("PRETTY_NAME="))
+        .map(|v| v.trim_matches('"').to_string())
+        .unwrap_or_else(|| std::env::consts::OS.into())
+}
+
+/// Whether `cmd` is on PATH.
+pub fn on_path(cmd: &str) -> bool {
+    std::env::var_os("PATH")
+        .map(|p| std::env::split_paths(&p).any(|d| d.join(cmd).is_file()))
+        .unwrap_or(false)
+}
+
+/// The kind of route an address is, and its label when the network is known.
+pub fn classify(ip: IpAddr, interface: &str) -> (&'static str, Option<&'static str>) {
+    let IpAddr::V4(v4) = ip else {
+        return ("lan", None);
+    };
+    let o = v4.octets();
+    if o[0] == 100 && (64..128).contains(&o[1]) {
+        return ("private", Some("Tailscale"));
+    }
+    if interface.starts_with("zt") {
+        return ("private", Some("ZeroTier"));
+    }
+    if interface.starts_with("wg") {
+        return ("private", Some("WireGuard"));
+    }
+    if v4.is_loopback() {
+        return ("lan", Some("This computer"));
+    }
+    ("lan", None)
+}
+
+/// This machine's local-network and private-network IPv4 addresses, with their kinds.
+pub fn interfaces() -> Vec<(Ipv4Addr, &'static str, Option<&'static str>)> {
+    let mut out: Vec<_> = if_addrs::get_if_addrs()
+        .unwrap_or_default()
+        .into_iter()
+        .filter_map(|i| match i.ip() {
+            IpAddr::V4(v4)
+                if !v4.is_loopback()
+                    && (v4.is_private() || classify(IpAddr::V4(v4), &i.name).0 == "private") =>
+            {
+                let (kind, label) = classify(IpAddr::V4(v4), &i.name);
+                Some((v4, kind, label))
+            }
+            _ => None,
+        })
+        .collect();
+    out.sort();
+    out.dedup();
+    out
+}
+
+/// Where the device server listens by default: localhost and the addresses of
+/// `interfaces`, never 0.0.0.0.
+pub fn listen_addrs() -> Vec<SocketAddr> {
+    let mut out = vec![SocketAddr::from(([127, 0, 0, 1], PORT))];
+    out.extend(
+        interfaces()
+            .into_iter()
+            .map(|(ip, ..)| SocketAddr::new(IpAddr::V4(ip), PORT)),
+    );
+    out
+}
+
+/// The routes devices are told about: the `bound` addresses (localhost only when it is
+/// the only one) and the routes added by hand.
+pub fn routes(home: &Path, bound: &[SocketAddr]) -> Vec<Value> {
+    let only_local = bound.iter().all(|a| a.ip().is_loopback());
+    let names: Vec<(IpAddr, String)> = if_addrs::get_if_addrs()
+        .unwrap_or_default()
+        .into_iter()
+        .map(|i| (i.ip(), i.name))
+        .collect();
+    let mut out: Vec<Value> = bound
+        .iter()
+        .filter(|a| only_local || !a.ip().is_loopback())
+        .map(|a| {
+            let iface = names
+                .iter()
+                .find(|(ip, _)| *ip == a.ip())
+                .map_or("", |(_, n)| n.as_str());
+            let (kind, label) = classify(a.ip(), iface);
+            json!({"type": kind, "url": format!("ws://{a}"), "label": label})
+        })
+        .collect();
+    if let Value::Array(manual) = read_json(&home.join("routes.json")) {
+        out.extend(manual.into_iter().filter(|r| r["url"].is_string()));
+    }
+    out
+}
+
+/// Checks a route someone adds by hand: tunnels and public addresses must be wss.
+pub fn check_manual_route(url: &str) -> Result<&'static str, String> {
+    if !url.starts_with("wss://") {
+        return Err("tunnel and public routes must use wss:// (an encrypted connection)".into());
+    }
+    let host = url["wss://".len()..].split(['/', ':']).next().unwrap_or("");
+    if host.is_empty() {
+        return Err("the route has no host name".into());
+    }
+    Ok(if host.parse::<IpAddr>().is_ok() {
+        "public"
+    } else {
+        "tunnel"
+    })
+}
+
+pub fn add_route(home: &Path, url: &str, public: bool) -> Result<Value, String> {
+    let guessed = check_manual_route(url)?;
+    let kind = if public { "public" } else { guessed };
+    let path = home.join("routes.json");
+    let mut list = match read_json(&path) {
+        Value::Array(a) => a,
+        _ => vec![],
+    };
+    list.retain(|r| r["url"] != url);
+    let route = json!({"type": kind, "url": url, "label": null});
+    list.push(route.clone());
+    write_private(&path, &Value::Array(list).to_string()).map_err(|e| e.to_string())?;
+    Ok(route)
+}
+
+pub fn remove_route(home: &Path, url: &str) -> Result<(), String> {
+    let path = home.join("routes.json");
+    let Value::Array(mut list) = read_json(&path) else {
+        return Err(format!("no route {url}"));
+    };
+    let before = list.len();
+    list.retain(|r| r["url"] != url);
+    if list.len() == before {
+        return Err(format!("no route {url}"));
+    }
+    write_private(&path, &Value::Array(list).to_string()).map_err(|e| e.to_string())
+}
+
+// ---- devices ----
+
+fn devices_path(home: &Path) -> std::path::PathBuf {
+    home.join("devices.json")
+}
+
+pub fn devices(home: &Path) -> Vec<Value> {
+    match read_json(&devices_path(home)) {
+        Value::Array(a) => a,
+        _ => vec![],
+    }
+}
+
+fn save_devices(home: &Path, list: &[Value]) -> io::Result<()> {
+    write_private(
+        &devices_path(home),
+        &Value::Array(list.to_vec()).to_string(),
+    )
+}
+
+/// Adds (or re-pairs) a device and returns its new credential.
+pub fn add_device(home: &Path, id: &str, name: &str) -> io::Result<String> {
+    let token = random_hex(32);
+    let mut list = devices(home);
+    list.retain(|d| d["id"] != id);
+    list.push(
+        json!({"id": id, "name": name, "token": token, "paired_at": now(), "last_seen": now()}),
+    );
+    save_devices(home, &list)?;
+    Ok(token)
+}
+
+pub fn device_token(home: &Path, id: &str) -> Option<String> {
+    devices(home)
+        .into_iter()
+        .find(|d| d["id"] == id)
+        .and_then(|d| d["token"].as_str().map(str::to_string))
+}
+
+/// Records that a device connected, and its current name.
+pub fn touch_device(home: &Path, id: &str, name: Option<&str>) {
+    let mut list = devices(home);
+    if let Some(d) = list.iter_mut().find(|d| d["id"] == id) {
+        d["last_seen"] = now().into();
+        if let Some(n) = name.filter(|n| !n.trim().is_empty()) {
+            d["name"] = n.into();
+        }
+        let _ = save_devices(home, &list);
+    }
+}
+
+/// Removes a device by id or unique id prefix; returns its id.
+pub fn revoke_device(home: &Path, key: &str) -> Result<String, String> {
+    let mut list = devices(home);
+    let hits: Vec<String> = list
+        .iter()
+        .filter_map(|d| d["id"].as_str())
+        .filter(|id| id.starts_with(key))
+        .map(str::to_string)
+        .collect();
+    let id = match hits.as_slice() {
+        [one] => one.clone(),
+        [] => return Err(format!("no device matching {key}")),
+        _ => return Err(format!("{key} matches several devices")),
+    };
+    list.retain(|d| d["id"] != id.as_str());
+    save_devices(home, &list).map_err(|e| e.to_string())?;
+    Ok(id)
+}
+
+// ---- proofs ----
+
+/// The proof that one side holds a device's credential, over the other side's nonce.
+pub fn proof(token: &str, role: &str, nonce: &str) -> String {
+    let mut mac = Hmac::<Sha256>::new_from_slice(token.as_bytes()).expect("any key length works");
+    mac.update(format!("oarlo-{role}:{nonce}").as_bytes());
+    hex::encode(mac.finalize().into_bytes())
+}
+
+pub fn proof_ok(token: &str, role: &str, nonce: &str, given: &str) -> bool {
+    let Ok(bytes) = hex::decode(given) else {
+        return false;
+    };
+    let mut mac = Hmac::<Sha256>::new_from_slice(token.as_bytes()).expect("any key length works");
+    mac.update(format!("oarlo-{role}:{nonce}").as_bytes());
+    mac.verify_slice(&bytes).is_ok()
+}
+
+// ---- pairing codes ----
+
+struct Code {
+    code: String,
+    expires: Instant,
+}
+
+/// Open pairing codes: single use, 10 minutes. After 5 wrong tries every open code is
+/// dropped and none is issued or taken for a minute.
+#[derive(Default)]
+pub struct Codes {
+    open: Vec<Code>,
+    wrong: u32,
+    locked_until: Option<Instant>,
+}
+
+const LOCKOUT: Duration = Duration::from_secs(60);
+
+impl Codes {
+    fn locked(&self) -> bool {
+        self.locked_until.is_some_and(|t| t > Instant::now())
+    }
+
+    /// The newest open code with over a minute left, or a new one; `None` while locked.
+    pub fn current(&mut self) -> Option<(String, u64)> {
+        if self.locked() {
+            return None;
+        }
+        let now = Instant::now();
+        self.open.retain(|c| c.expires > now);
+        if let Some(c) = self
+            .open
+            .last()
+            .filter(|c| c.expires > now + Duration::from_secs(60))
+        {
+            return Some((c.code.clone(), (c.expires - now).as_secs()));
+        }
+        let n = u32::from_str_radix(&random_hex(4), 16).unwrap_or(0) % 1_000_000;
+        let code = format!("{n:06}");
+        self.open.push(Code {
+            code: code.clone(),
+            expires: now + CODE_TTL,
+        });
+        Some((code, CODE_TTL.as_secs()))
+    }
+
+    /// Takes the code if it is open; wrong ones count toward the lockout.
+    pub fn redeem(&mut self, code: &str) -> bool {
+        if self.locked() {
+            return false;
+        }
+        self.open.retain(|c| c.expires > Instant::now());
+        if let Some(i) = self.open.iter().position(|c| c.code == code.trim()) {
+            self.open.remove(i);
+            self.wrong = 0;
+            return true;
+        }
+        self.wrong += 1;
+        if self.wrong >= CODE_ATTEMPTS {
+            self.open.clear();
+            self.wrong = 0;
+            self.locked_until = Some(Instant::now() + LOCKOUT);
+        }
+        false
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn codes_are_single_use_and_locked_after_wrong_tries() {
+        let mut c = Codes::default();
+        let (code, ttl) = c.current().unwrap();
+        assert_eq!((code.len(), ttl), (6, 600));
+        assert_eq!(c.current().unwrap().0, code, "reused while open");
+        assert!(c.redeem(&code));
+        assert!(!c.redeem(&code));
+        let (code, _) = c.current().unwrap();
+        for _ in 0..CODE_ATTEMPTS {
+            assert!(!c.redeem("x"));
+        }
+        assert!(!c.redeem(&code));
+        assert!(c.current().is_none(), "locked after wrong tries");
+    }
+
+    #[test]
+    fn proofs_check_role_and_nonce() {
+        let p = proof("secret", "device", "n1");
+        assert!(proof_ok("secret", "device", "n1", &p));
+        assert!(!proof_ok("secret", "host", "n1", &p));
+        assert!(!proof_ok("secret", "device", "n2", &p));
+        assert!(!proof_ok("other", "device", "n1", &p));
+        assert!(!proof_ok("secret", "device", "n1", "zz"));
+    }
+
+    #[test]
+    fn devices_pair_touch_and_revoke() {
+        let dir = tempfile::tempdir().unwrap();
+        let t = add_device(dir.path(), "dev1", "iPhone").unwrap();
+        assert_eq!(device_token(dir.path(), "dev1"), Some(t));
+        touch_device(dir.path(), "dev1", Some("Baran's iPhone"));
+        assert_eq!(devices(dir.path())[0]["name"], "Baran's iPhone");
+        assert!(revoke_device(dir.path(), "zzz").is_err());
+        assert_eq!(revoke_device(dir.path(), "dev").unwrap(), "dev1");
+        assert_eq!(device_token(dir.path(), "dev1"), None);
+    }
+
+    #[test]
+    fn manual_routes_must_be_encrypted() {
+        assert!(check_manual_route("ws://example.com").is_err());
+        assert_eq!(
+            check_manual_route("wss://oarlo.example.com").unwrap(),
+            "tunnel"
+        );
+        assert_eq!(
+            check_manual_route("wss://203.0.113.5:7600").unwrap(),
+            "public"
+        );
+        let dir = tempfile::tempdir().unwrap();
+        add_route(dir.path(), "wss://oarlo.example.com", false).unwrap();
+        assert!(
+            routes(dir.path(), &[])
+                .iter()
+                .any(|r| r["url"] == "wss://oarlo.example.com" && r["type"] == "tunnel")
+        );
+        remove_route(dir.path(), "wss://oarlo.example.com").unwrap();
+        assert!(remove_route(dir.path(), "wss://oarlo.example.com").is_err());
+    }
+
+    #[test]
+    fn host_id_is_stable() {
+        let dir = tempfile::tempdir().unwrap();
+        let a = id(dir.path());
+        assert_eq!(a.len(), 32);
+        assert_eq!(id(dir.path()), a);
+    }
+
+    #[test]
+    fn classifies_addresses() {
+        assert_eq!(
+            classify("100.82.14.7".parse().unwrap(), "utun4"),
+            ("private", Some("Tailscale"))
+        );
+        assert_eq!(
+            classify("192.168.1.20".parse().unwrap(), "en0"),
+            ("lan", None)
+        );
+        assert_eq!(
+            classify("10.147.17.3".parse().unwrap(), "ztabc"),
+            ("private", Some("ZeroTier"))
+        );
+    }
+}

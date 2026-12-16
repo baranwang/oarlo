@@ -1,161 +1,208 @@
-//! The phone's connection: a WebSocket server on localhost and on this machine's
-//! Tailscale addresses (never the LAN or 0.0.0.0). The phone presents a token,
-//! `ws://<host>:7600/?token=<token>`, that `oarlo pair` prints.
+//! The devices' connection: a WebSocket server on localhost and this host's local and
+//! private-network addresses (never 0.0.0.0), rebound as addresses come and go.
 //!
-//! Protocol: on connect the phone gets the current sessions and open requests as
-//! events, then every event as it happens (`session`, `session_end`, `message`,
-//! `pending`, `resolved`). It sends requests as `{"rid": n, "op": ...}` with the ops of
-//! `daemon::dispatch`, and each reply carries the same `rid`.
-use crate::{daemon, ws};
-use serde_json::Value;
+//! Protocol, one JSON message per text frame:
+//! 1. The host sends `{"type":"hello","nonce":hn,"host":{"id","version"}}`.
+//! 2. A new device pairs: `{"rid":n,"op":"pair","code":"123456","device":{"id","name"}}`,
+//!    answered `{"rid":n,"token":...,"host":{...}}` or `{"rid":n,"code":"bad_code",...}`.
+//!    It then authenticates on a new connection.
+//! 3. A paired device authenticates without sending its credential:
+//!    `{"op":"auth","device":id,"name":...,"nonce":dn,"proof":HMAC(token,"oarlo-device:"+hn)}`.
+//!    The host answers `{"type":"authed","proof":HMAC(token,"oarlo-host:"+dn),"host":{...}}`,
+//!    the proof that it is the host the device paired with, or
+//!    `{"type":"error","code":"revoked"|"denied"}` and closes.
+//! 4. Authenticated, the device gets the sessions and open requests as events, then every
+//!    event (`session`, `session_end`, `message`, `pending`, `resolved`, and `host` when
+//!    the routes change), and sends `{"rid":n,"op":...}` with the ops of `daemon::dispatch`;
+//!    replies carry the same `rid`. A revoked device gets
+//!    `{"type":"error","code":"revoked"}` and is disconnected.
+use crate::{daemon, host, setup, ws};
+use serde_json::{Value, json};
 use std::{
-    fs,
-    io::{self, Read},
-    net::{IpAddr, SocketAddr, TcpListener},
-    os::unix::fs::OpenOptionsExt,
+    net::{SocketAddr, TcpListener, TcpStream},
     path::Path,
+    sync::{
+        atomic::{AtomicU64, Ordering},
+        mpsc,
+    },
     thread,
+    time::Duration,
 };
-use tungstenite::handshake::server::{ErrorResponse, Request, Response};
 
-pub const PORT: u16 = 7600;
+const RESCAN: Duration = Duration::from_secs(30);
 
-/// 127.0.0.1 and every Tailscale IPv4 address of this machine (100.64.0.0/10).
-pub fn default_addrs() -> Vec<SocketAddr> {
-    let mut out = vec![SocketAddr::from(([127, 0, 0, 1], PORT))];
-    out.extend(
-        tailscale_ips()
-            .into_iter()
-            .map(|ip| SocketAddr::new(ip, PORT)),
-    );
-    out
-}
-
-pub fn tailscale_ips() -> Vec<IpAddr> {
-    if_addrs::get_if_addrs()
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|i| match i.ip() {
-            IpAddr::V4(v4) if v4.octets()[0] == 100 && (64..128).contains(&v4.octets()[1]) => {
-                Some(IpAddr::V4(v4))
-            }
-            _ => None,
-        })
-        .collect()
-}
-
-/// The phone's secret, made on first use and kept in `<home>/token` (mode 600).
-pub fn token(home: &Path) -> io::Result<String> {
-    let path = home.join("token");
-    if let Ok(t) = fs::read_to_string(&path)
-        && t.trim().len() >= 32
-    {
-        return Ok(t.trim().to_string());
+/// What paired devices are told about this host.
+pub fn info(st: &daemon::Shared) -> Value {
+    let (home, codex, bound) = {
+        let g = st.lock().unwrap();
+        (g.home.clone(), g.codex.is_some(), g.bound.clone())
+    };
+    let mut agents = vec![];
+    if host::on_path("claude") || setup::bin_link().is_ok_and(|l| l.exists()) {
+        agents.push("claude");
     }
-    let mut bytes = [0u8; 32];
-    fs::File::open("/dev/urandom")?.read_exact(&mut bytes)?;
-    let t: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
-    let mut f = fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&path)?;
-    io::Write::write_all(&mut f, t.as_bytes())?;
-    Ok(t)
+    if codex || host::on_path("codex") {
+        agents.push("codex");
+    }
+    json!({
+        "id": host::id(&home),
+        "name": host::name(&home),
+        "kind": host::kind(),
+        "system": host::system(),
+        "version": env!("CARGO_PKG_VERSION"),
+        "agents": agents,
+        "routes": host::routes(&home, &bound),
+    })
 }
 
-fn same(a: &str, b: &str) -> bool {
-    a.len() == b.len()
-        && a.bytes()
-            .zip(b.bytes())
-            .fold(0u8, |acc, (x, y)| acc | (x ^ y))
-            == 0
-}
-
-fn token_of(req: &Request) -> Option<String> {
-    req.uri()
-        .query()?
-        .split('&')
-        .find_map(|kv| kv.strip_prefix("token="))
-        .map(str::to_string)
-}
-
-/// Starts accepting on `addr` in the background.
-pub fn listen(st: daemon::Shared, addr: SocketAddr, token: String) -> io::Result<()> {
-    let listener = TcpListener::bind(addr)?;
+/// Listens on `fixed`, or with `auto` on `host::listen_addrs`, rescanned as addresses
+/// come and go; devices hear of new routes as a `host` event.
+pub fn serve(st: daemon::Shared, fixed: Vec<SocketAddr>, auto: bool) {
     thread::spawn(move || {
-        for stream in listener.incoming().flatten() {
-            let (st, token) = (st.clone(), token.clone());
-            thread::spawn(move || {
-                let check = |req: &Request, resp: Response| -> Result<Response, ErrorResponse> {
-                    match token_of(req) {
-                        Some(t) if same(&t, &token) => Ok(resp),
-                        _ => {
-                            let mut e = ErrorResponse::new(Some("bad token".into()));
-                            *e.status_mut() = tungstenite::http::StatusCode::UNAUTHORIZED;
-                            Err(e)
-                        }
-                    }
-                };
-                let Ok(mut socket) = tungstenite::accept_hdr(stream, check) else {
-                    return;
-                };
-                if socket.get_mut().set_read_timeout(Some(ws::POLL)).is_err() {
-                    return;
+        loop {
+            let want = if auto {
+                host::listen_addrs()
+            } else {
+                fixed.clone()
+            };
+            let mut added = false;
+            for addr in want {
+                if st.lock().unwrap().bound.contains(&addr) {
+                    continue;
                 }
-                let rx = daemon::subscribe(&st);
-                st.lock().unwrap().phones += 1;
-                let (reply_tx, replies) = std::sync::mpsc::channel::<Value>();
-                // Events and replies share the outgoing queue.
-                let fwd = reply_tx.clone();
-                thread::spawn(move || {
-                    for ev in rx {
-                        if fwd.send(ev).is_err() {
-                            break;
-                        }
+                match TcpListener::bind(addr) {
+                    Ok(l) => {
+                        eprintln!("oarlo: devices can connect on ws://{addr}");
+                        st.lock().unwrap().bound.push(addr);
+                        added = true;
+                        let st = st.clone();
+                        thread::spawn(move || {
+                            for stream in l.incoming().flatten() {
+                                let st = st.clone();
+                                thread::spawn(move || connection(&st, stream));
+                            }
+                        });
                     }
-                });
-                let _ = ws::pump(&mut socket, &replies, |text| {
-                    let Ok(req) = serde_json::from_str::<Value>(text) else {
-                        return;
-                    };
-                    let mut reply = daemon::dispatch(&st, &req);
-                    reply["rid"] = req["rid"].clone();
-                    let _ = reply_tx.send(reply);
-                });
-                st.lock().unwrap().phones -= 1;
-            });
+                    Err(e) => eprintln!("oarlo: cannot listen on {addr}: {e}"),
+                }
+            }
+            if added {
+                let host = info(&st);
+                st.lock()
+                    .unwrap()
+                    .emit(json!({"type": "host", "host": host}));
+            }
+            if !auto {
+                return;
+            }
+            // shortcut: a vanished address keeps its (dead) listener until restart; fine for v1.
+            thread::sleep(RESCAN);
         }
     });
-    Ok(())
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
+static CONN: AtomicU64 = AtomicU64::new(1);
 
-    #[test]
-    fn token_is_stable_and_private() {
-        let dir = tempfile::tempdir().unwrap();
-        let t = token(dir.path()).unwrap();
-        assert_eq!(t.len(), 64);
-        assert_eq!(token(dir.path()).unwrap(), t);
-        use std::os::unix::fs::PermissionsExt;
-        assert_eq!(
-            fs::metadata(dir.path().join("token"))
-                .unwrap()
-                .permissions()
-                .mode()
-                & 0o777,
-            0o600
-        );
+fn connection(st: &daemon::Shared, stream: TcpStream) {
+    let Ok(mut socket) = tungstenite::accept(stream) else {
+        return;
+    };
+    if socket.get_mut().set_read_timeout(Some(ws::POLL)).is_err() {
+        return;
     }
+    let conn = CONN.fetch_add(1, Ordering::Relaxed);
+    let nonce = host::random_hex(16);
+    let home = st.lock().unwrap().home.clone();
+    let (tx, rx) = mpsc::channel::<Value>();
+    let _ = tx.send(json!({"type": "hello", "nonce": nonce,
+        "host": {"id": host::id(&home), "version": env!("CARGO_PKG_VERSION")}}));
+    let mut device: Option<String> = None;
+    let _ = ws::pump(&mut socket, &rx, |text| {
+        let Ok(req) = serde_json::from_str::<Value>(text) else {
+            return;
+        };
+        let mut reply = match (&device, req["op"].as_str()) {
+            (None, Some("pair")) => pair(st, &home, &req),
+            (None, Some("auth")) => {
+                match authenticate(&home, &nonce, &req) {
+                    Ok((id, proof)) => {
+                        let _ =
+                            tx.send(json!({"type": "authed", "proof": proof, "host": info(st)}));
+                        attach(st, conn, &id, &tx);
+                        device = Some(id);
+                    }
+                    Err(code) => {
+                        let _ = tx.send(json!({"type": "error", "code": code, "close": true}));
+                    }
+                }
+                return;
+            }
+            (None, _) => json!({"error": "this device is not paired", "code": "unauthorized"}),
+            (Some(_), _) => daemon::dispatch(st, &req),
+        };
+        if !req["rid"].is_null() {
+            reply["rid"] = req["rid"].clone();
+            let _ = tx.send(reply);
+        }
+    });
+    st.lock().unwrap().links.retain(|l| l.conn != conn);
+}
 
-    #[test]
-    fn compares_tokens() {
-        assert!(same("abc", "abc"));
-        assert!(!same("abc", "abd"));
-        assert!(!same("abc", "ab"));
+fn pair(st: &daemon::Shared, home: &Path, req: &Value) -> Value {
+    let (Some(id), Some(code)) = (req["device"]["id"].as_str(), req["code"].as_str()) else {
+        return json!({"error": "a pairing code and a device id are required", "code": "bad_request"});
+    };
+    if !(8..=64).contains(&id.len()) {
+        return json!({"error": "the device id is not valid", "code": "bad_request"});
     }
+    if !st.lock().unwrap().codes.redeem(code) {
+        return json!({"error": "the pairing code is invalid or has expired", "code": "bad_code"});
+    }
+    let name: String = req["device"]["name"]
+        .as_str()
+        .unwrap_or("Device")
+        .chars()
+        .take(64)
+        .collect();
+    match host::add_device(home, id, &name) {
+        Ok(token) => json!({"ok": true, "token": token, "host": info(st)}),
+        Err(e) => json!({"error": format!("cannot save the device: {e}"), "code": "internal"}),
+    }
+}
+
+/// Checks a device's proof; returns its id and the host's proof, or an error code.
+fn authenticate(home: &Path, nonce: &str, req: &Value) -> Result<(String, String), &'static str> {
+    let (Some(id), Some(theirs), Some(proof)) = (
+        req["device"].as_str(),
+        req["nonce"].as_str(),
+        req["proof"].as_str(),
+    ) else {
+        return Err("denied");
+    };
+    let Some(token) = host::device_token(home, id) else {
+        return Err("revoked");
+    };
+    if theirs.len() < 16 || !host::proof_ok(&token, "device", nonce, proof) {
+        return Err("denied");
+    }
+    host::touch_device(home, id, req["name"].as_str());
+    Ok((id.to_string(), host::proof(&token, "host", theirs)))
+}
+
+/// Starts streaming events to an authenticated device.
+fn attach(st: &daemon::Shared, conn: u64, device: &str, tx: &mpsc::Sender<Value>) {
+    let rx = daemon::subscribe(st);
+    st.lock().unwrap().links.push(daemon::Link {
+        conn,
+        device: device.to_string(),
+        tx: tx.clone(),
+    });
+    let fwd = tx.clone();
+    thread::spawn(move || {
+        for ev in rx {
+            if fwd.send(ev).is_err() {
+                break;
+            }
+        }
+    });
 }

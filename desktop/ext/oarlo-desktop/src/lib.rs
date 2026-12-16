@@ -72,15 +72,19 @@ fn dispatch(op: &str, body: &Value) -> Result<Value, String> {
             let sessions = bridge("sessions")
                 .map(|r| r["sessions"].clone())
                 .unwrap_or(json!([]));
-            let pairing = setup::pairing().ok().map(|p| {
-                json!({"link": p.link, "remote": p.remote, "local": p.local,
-                       "qr": setup::qr_rows(&p.link).unwrap_or_default()})
+            // A pairing code stays the same across polls until it is used or nearly expires.
+            let pairing = bridge("pair_code").ok().map(|p| {
+                let link = p["link"].as_str().unwrap_or("");
+                json!({"link": link, "code": p["code"], "routes": p["host"]["routes"],
+                       "qr": setup::qr_rows(link).unwrap_or_default()})
             });
+            let devices = bridge("devices").map(|r| r["devices"].clone()).unwrap_or(json!([]));
             Ok(json!({
                 "running": status.is_some(),
                 "status": status,
                 "sessions": sessions,
                 "pairing": pairing,
+                "devices": devices,
                 "plugin": setup::bin_link().is_ok_and(|l| l.exists()),
                 "cli": setup::find_cli().map(|p| p.display().to_string()),
                 "chatgpt_private": setup::chatgpt_private(),
@@ -92,6 +96,11 @@ fn dispatch(op: &str, body: &Value) -> Result<Value, String> {
             )?;
             setup::install(body["configDir"].as_str(), None, &cli)?;
             Ok(json!({"ok": true}))
+        }
+        "revoke" => {
+            let r = ipc::request(&ipc::socket_path(), &json!({"op": "revoke", "device": body["device"]}))
+                .map_err(|e| e.to_string())?;
+            r["error"].as_str().map_or(Ok(r.clone()), |e| Err(e.into()))
         }
         "codex_desktop" => {
             setup::codex_desktop(body["force"] == true)?;

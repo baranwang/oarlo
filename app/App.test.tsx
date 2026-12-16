@@ -1,24 +1,52 @@
 import { expect, open, test } from "nsh/test";
-import { merge, parseAddress } from "./src/bridge";
-import { sorted } from "./src/Sessions";
+import { classify, merge, mergeRoutes, parseLink, parseManual } from "./src/hosts";
+import { failureText } from "./src/Add";
 
-const TOKEN = "ab".repeat(32);
+const LINK = "oarlo://pair?h=abc&n=MacBook%20Pro&k=mac&c=123456&r=ws%3A%2F%2F192.168.1.20%3A7600&r=ws%3A%2F%2F100.82.14.7%3A7600";
 
-test("accepts the addresses `oarlo pair` prints", () => {
-  const ws = `ws://100.64.1.2:7600/?token=${TOKEN}`;
-  expect(parseAddress(ws)).toBe(ws);
-  expect(parseAddress(`  ${ws}\n`)).toBe(ws);
-  expect(parseAddress(`oarlo://pair?url=${encodeURIComponent(ws)}`)).toBe(ws);
-  expect(parseAddress("ws://100.64.1.2:7600/")).toBe(null);
-  expect(parseAddress("https://example.com/?token=" + TOKEN)).toBe(null);
-  expect(parseAddress("oarlo://pair")).toBe(null);
+test("reads pairing links", () => {
+  const i = parseLink(LINK)!;
+  expect(i).toMatchObject({ id: "abc", name: "MacBook Pro", kind: "mac", code: "123456" });
+  expect(i.routes.map((r) => r.type)).toEqual(["lan", "private"]);
+  expect(parseLink("oarlo://pair?h=abc&c=1")).toBe(null);
+  expect(parseLink("https://example.com")).toBe(null);
 });
 
-test("lists sessions that need the user first", () => {
-  const s = (id: string, status: any, updated: number) =>
-    ({ session_id: id, status, updated, agent: "claude", title: id, cwd: "/", pending: 0, can_send: true, can_stop: true }) as const;
-  const order = sorted({ a: s("a", "idle", 9), b: s("b", "waiting", 1), c: s("c", "working", 2), d: s("d", "idle", 10) });
-  expect(order.map((x) => x.session_id)).toEqual(["b", "c", "d", "a"]);
+test("checks typed addresses and codes", () => {
+  expect(parseManual("192.168.1.20", "123456")).toMatchObject({ routes: [{ url: "ws://192.168.1.20:7600", type: "lan" }] });
+  expect(parseManual("https://oarlo.example.com", "123456")).toMatchObject({ routes: [{ url: "wss://oarlo.example.com", type: "tunnel" }] });
+  expect(parseManual("example.com:7600", "123456")).toBe("insecure");
+  expect(parseManual("203.0.113.5", "123456")).toBe("insecure");
+  expect(parseManual("devbox.local", "12345")).toBe("bad_code");
+  expect(parseManual("a b", "123456")).toBe("bad_address");
+  expect(classify("ws://100.82.14.7:7600")).toBe("private");
+});
+
+test("keeps this device's route order and switches when the host's list changes", () => {
+  const mine = [
+    { type: "private" as const, url: "ws://100.1.1.1:7600", off: true },
+    { type: "lan" as const, url: "ws://192.168.1.2:7600" },
+    { type: "lan" as const, url: "ws://10.0.0.9:7600", manual: true },
+  ];
+  const theirs = [
+    { type: "lan" as const, url: "ws://192.168.1.2:7600" },
+    { type: "private" as const, url: "ws://100.1.1.1:7600", label: "Tailscale" },
+    { type: "tunnel" as const, url: "wss://x.example.com" },
+  ];
+  expect(mergeRoutes(mine, theirs)).toEqual([
+    { type: "private", url: "ws://100.1.1.1:7600", label: "Tailscale", off: true, manual: undefined },
+    { type: "lan", url: "ws://192.168.1.2:7600", off: undefined, manual: undefined },
+    { type: "lan", url: "ws://10.0.0.9:7600", manual: true, off: undefined },
+    { type: "tunnel", url: "wss://x.example.com" },
+  ]);
+});
+
+test("says why a host can't be reached", () => {
+  const r = (type: any, url: string) => ({ type, url });
+  expect(failureText("unreachable", [r("private", "ws://100.1.1.1:7600")])).toMatch(/private network/);
+  expect(failureText("unreachable", [r("lan", "ws://192.168.1.2:7600")])).toMatch(/same network/);
+  expect(failureText("unreachable", [r("lan", "ws://1.2.3.4"), r("tunnel", "wss://oarlo.example.com")])).toMatch(/oarlo\.example\.com/);
+  expect(failureText("revoked", [])).toMatch(/no longer accepts/);
 });
 
 test("merging drops items already shown", () => {
@@ -26,28 +54,30 @@ test("merging drops items already shown", () => {
   expect(merge(a, [{ role: "user", text: "hi", uuid: "1" }, { role: "assistant", text: "yo", uuid: "2" }]).length).toBe(2);
 });
 
-test("pairing rejects a wrong address and keeps a right one", async () => {
-  const app = await open("./App.tsx");
-  await app.type("id:address", "hello");
-  await app.press("id:connect");
-  await app.waitFor("text:/doesn't look like an Oarlo address/");
-  await app.clear("id:address");
-  await app.type("id:address", `ws://127.0.0.1:9/?token=${TOKEN}`);
-  await app.press("id:connect");
-  await app.waitFor("text:Sessions");
-  expect(app.storage().bridge).toBe(`ws://127.0.0.1:9/?token=${TOKEN}`);
-  await app.waitFor("text:/Can't reach your computer|Connecting/");
-
-  // Unpairing forgets the address and goes back to the first screen.
-  await app.press("id:unpair >> nth=0");
-  await app.waitFor("id:address");
-  expect(app.storage().bridge).toBe(undefined);
+test("a link to a host that can't be reached ends on the error page", async () => {
+  const app = await open("./App.tsx", { locale: "en-US" });
+  await app.waitFor("id:welcome");
+  await app.openWithUrl("oarlo://pair?h=abc&n=Desk&k=mac&c=123456&r=ws%3A%2F%2F127.0.0.1%3A9");
+  await app.waitFor('text:Pair with "Desk"?');
+  await app.press("id:confirm-pair");
+  await app.waitFor("text:Can't reach Desk", { timeout: 15000 });
+  expect(app.shows("text:You're not on the same network as this host.")).toBe(true);
+  await app.press("id:other-way");
+  await app.waitFor("id:welcome");
+  expect(app.storage().hosts).toBe(undefined);
 });
 
-test("an oarlo:// link pairs", async () => {
-  const ws = `ws://127.0.0.1:9/?token=${TOKEN}`;
-  const app = await open("./App.tsx");
-  await app.openWithUrl(`oarlo://pair?url=${encodeURIComponent(ws)}`);
-  await app.waitFor("text:Sessions");
-  expect(app.storage().bridge).toBe(ws);
+test("a typed public address without https is refused", async () => {
+  const app = await open("./App.tsx", { locale: "en-US" });
+  await app.press("id:manual");
+  await app.type("id:address", "example.com");
+  await app.type("id:code", "123456");
+  await app.press("id:continue");
+  await app.waitFor("text:Public addresses must use an encrypted connection (https).");
+});
+
+test("speaks Chinese", async () => {
+  const app = await open("./App.tsx", { locale: "zh-Hans-CN" });
+  await app.waitFor("text:在手机上和主机里的 Claude Code、Codex 对话。");
+  expect(app.shows("text:扫描二维码")).toBe(true);
 });

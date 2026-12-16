@@ -26,14 +26,14 @@ cargo build --release -p oarlo
 Then, on the computer, either the desktop app or the CLI:
 
 - **Desktop app** (`mise run desktop`): a menu-bar icon. It runs the bridge itself, and its
-  panel shows the pairing QR code, the connected phone and the live sessions, and installs
+  panel shows the pairing QR code and code, the paired devices and the live sessions, and installs
   the Claude Code plugin, connects ChatGPT, and opens at login.
 - **CLI**, for those who don't want the app:
 
   ```bash
   target/release/oarlo install   # link the binary into ~/.oarlo/bin, install the Claude Code plugin
   target/release/oarlo daemon    # keep this running
-  target/release/oarlo pair      # QR code and address for the phone
+  target/release/oarlo pair      # QR code, link and pairing code for a new device
   ```
 
   If an `oarlo daemon` runs, the desktop app uses it instead of starting its own.
@@ -45,14 +45,19 @@ Then, on the computer, either the desktop app or the CLI:
 - **Codex in the ChatGPT desktop app**: `oarlo codex-desktop` relaunches ChatGPT on
   the same shared app-server (an undocumented app setting; quitting and reopening ChatGPT
   normally undoes it). It refuses while a Codex thread was active in the last 5 minutes.
-- **Phone**: the bridge listens on localhost and on this Mac's Tailscale addresses only.
-  Install Tailscale on both and sign in to the same account, then scan the QR code of
-  `oarlo pair` with the Camera, or paste the `ws://` line into the app.
+- **Phone**: run `oarlo pair` (or open the menu-bar panel) and scan its QR code with the
+  phone's camera, paste its link into the app, or type an address and the 6-digit code.
+  One phone can pair with several hosts and stays connected to all of them.
+
+  The bridge listens on localhost and this host's local-network and private-network
+  (Tailscale, WireGuard, ZeroTier) addresses, never 0.0.0.0, and tells paired devices its
+  routes as they change. A tunnel or public address is added by hand and must be
+  encrypted: `oarlo route add wss://oarlo.example.com`. Terms: `docs/design/glossary.md`.
 
 ## How it works
 
 ```
-phone app ──WebSocket + token, over Tailscale──▶ oarlo daemon
+phone app ──WebSocket over a route (LAN, private network, tunnel)──▶ oarlo daemon
                                                    ├─ Claude Code: plugin hooks ──Unix socket──▶ daemon
                                                    │    PermissionRequest waits for the phone; the mod
                                                    │    delivers phone messages as the user's own and stops turns
@@ -61,14 +66,23 @@ phone app ──WebSocket + token, over Tailscale──▶ oarlo daemon
 
 - Sessions, their messages (from Claude's transcripts and Codex's item events) and the
   open requests are one stream to the phone; see `bridge/src/server.rs` for the protocol.
+- Pairing: a code (single use, 10 minutes, locked for a minute after 5 wrong tries) gets
+  the device its own credential. On every connection the device and the host prove to each
+  other that they hold it (HMAC over each side's nonce), so the credential never crosses the
+  network after pairing, and the device refuses a host that is not the one it paired with.
+  `oarlo revoke <device>` disconnects a device and refuses it from then on.
 - A request is answered by whoever is first, the phone or the computer; the other side
   is told it is resolved.
-- State lives in `~/.oarlo` (`OARLO_HOME`): the control socket, the phone token, the
-  Claude session list and each session's inbox.
+- State lives in `~/.oarlo` (`OARLO_HOME`): the control socket, this host's id and name
+  (`host.json`), the paired devices and their credentials (`devices.json`, mode 600), routes
+  added by hand, the Claude session list and each session's inbox.
 
 ## Commands
 
 ```bash
+oarlo pair | devices | status
+oarlo revoke <device>                  # id prefix is enough
+oarlo route add <wss://url> [--public] | route rm <url>
 oarlo sessions | pending | watch
 oarlo send [--queue] <session> <text>   # id prefix is enough
 oarlo answer <id> allow | deny [reason] | pick "<question>=<label>"
@@ -83,7 +97,7 @@ oarlo uninstall [--config-dir D]
 cargo test --workspace          # bridge: Claude hooks, Codex against a fake app-server, phone server
 (cd app && nsh test .)          # phone app, headless
 (cd desktop && nsh test .)      # desktop panel, headless
-scripts/e2e-app.sh              # app against a real bridge with a scripted Claude session
+scripts/e2e-app.sh              # app against two real bridges: pairing, a scripted Claude session
 ```
 
 ## Not in this version
@@ -91,6 +105,9 @@ scripts/e2e-app.sh              # app against a real bridge with a scripted Clau
 - Push notifications: the phone sees requests while the app is open.
 - A packaged desktop app: run it from the checkout for now (`nsh run desktop`); installing
   the Claude plugin from it needs the `oarlo` CLI built in the checkout.
+- In-app QR scanning: scan with the system camera, which opens the app.
+- Reordering hosts and routes by dragging: the edit mode moves them with up and down buttons.
+- The visual design: the app uses placeholder styles until the Figma tokens are settled.
 - Antigravity.
 - Handing a conversation from one agent to another.
 - Windows (Claude's session inbox is a named pipe there).

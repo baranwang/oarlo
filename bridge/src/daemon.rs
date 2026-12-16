@@ -6,10 +6,10 @@
 //! - `sessions.json`: the Claude sessions, so a restart keeps them
 //! - `sessions/<id>/plugin`: heartbeat written by the Oarlo plugin inside that session
 //! - `sessions/<id>/inbox/*.json`: messages and stops for the plugin to deliver
-//! - `token`: the secret the phone presents (see `server`)
+//! - `host.json`, `devices.json`, `routes.json`: this host and its paired devices (see `host`)
 use crate::{
     claude::{self, Answer},
-    codex, server,
+    codex, host, server, setup,
 };
 use serde_json::{Map, Value, json};
 use std::{
@@ -115,8 +115,18 @@ pub struct State {
     next_id: u64,
     subs: Vec<mpsc::Sender<Value>>,
     pub codex: Option<Arc<codex::Conn>>,
-    /// Phones connected to the phone server now.
-    pub phones: usize,
+    /// Authenticated device connections.
+    pub links: Vec<Link>,
+    pub codes: host::Codes,
+    /// Addresses the device server listens on.
+    pub bound: Vec<SocketAddr>,
+}
+
+/// A paired device's live connection; `tx` reaches it.
+pub struct Link {
+    pub conn: u64,
+    pub device: String,
+    pub tx: mpsc::Sender<Value>,
 }
 
 pub type Shared = Arc<Mutex<State>>;
@@ -320,14 +330,17 @@ impl State {
 pub struct Options {
     /// The Codex app-server control socket; `None` leaves Codex out.
     pub codex_sock: Option<PathBuf>,
-    /// Addresses the phone server listens on.
+    /// Addresses the device server listens on (none: no device server)...
     pub listen: Vec<SocketAddr>,
+    /// ...or, when set, localhost and this host's local and private-network addresses,
+    /// followed as they change.
+    pub auto_listen: bool,
 }
 
 impl Options {
-    /// The defaults: Codex's managed daemon socket, and the phone server on localhost
-    /// and this machine's Tailscale addresses. `OARLO_CODEX_SOCKET` and `OARLO_LISTEN`
-    /// (comma-separated addresses) override them.
+    /// The defaults: Codex's managed daemon socket, and the device server on
+    /// `host::listen_addrs`. `OARLO_CODEX_SOCKET` and `OARLO_LISTEN` (comma-separated
+    /// addresses) override them.
     pub fn from_env() -> Options {
         let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
         // `OARLO_CODEX_SOCKET=off` leaves Codex out; another path points at another app-server.
@@ -336,14 +349,21 @@ impl Options {
             Ok(v) => Some(PathBuf::from(v)),
             Err(_) => Some(home.join(".codex/app-server-control/app-server-control.sock")),
         };
-        let listen = match std::env::var("OARLO_LISTEN") {
-            Ok(list) => list
-                .split(',')
-                .filter_map(|a| a.trim().parse().ok())
-                .collect(),
-            Err(_) => server::default_addrs(),
-        };
-        Options { codex_sock, listen }
+        match std::env::var("OARLO_LISTEN") {
+            Ok(list) => Options {
+                codex_sock,
+                listen: list
+                    .split(',')
+                    .filter_map(|a| a.trim().parse().ok())
+                    .collect(),
+                auto_listen: false,
+            },
+            Err(_) => Options {
+                codex_sock,
+                listen: vec![],
+                auto_listen: true,
+            },
+        }
     }
 }
 
@@ -372,7 +392,9 @@ pub fn serve(sock: &Path, opts: Options) -> io::Result<()> {
         next_id: 0,
         subs: vec![],
         codex: None,
-        phones: 0,
+        links: vec![],
+        codes: host::Codes::default(),
+        bound: vec![],
     };
     state.load();
     let state: Shared = Arc::new(Mutex::new(state));
@@ -383,14 +405,8 @@ pub fn serve(sock: &Path, opts: Options) -> io::Result<()> {
         let st = state.clone();
         thread::spawn(move || codex::run(&st, &csock));
     }
-    if !opts.listen.is_empty() {
-        let token = server::token(&home)?;
-        for addr in opts.listen {
-            match server::listen(state.clone(), addr, token.clone()) {
-                Ok(()) => eprintln!("oarlo: phone server on ws://{addr}"),
-                Err(e) => eprintln!("oarlo: cannot listen on {addr}: {e}"),
-            }
-        }
+    if opts.auto_listen || !opts.listen.is_empty() {
+        server::serve(state.clone(), opts.listen, opts.auto_listen);
     }
     for conn in listener.incoming() {
         let (conn, state) = (conn?, state.clone());
@@ -416,9 +432,113 @@ fn handle(conn: UnixStream, st: &Shared) -> io::Result<()> {
             }
             return Ok(());
         }
+        Some(op) if LOCAL_OPS.contains(&op) => local(st, &req),
         _ => dispatch(st, &req),
     };
     writeln!(&conn, "{reply}")
+}
+
+/// Ops only this host's own user can make, through the control socket (mode 600):
+/// devices never reach them.
+const LOCAL_OPS: [&str; 6] = [
+    "status",
+    "pair_code",
+    "devices",
+    "revoke",
+    "route_add",
+    "route_remove",
+];
+
+fn local(st: &Shared, req: &Value) -> Value {
+    let home = st.lock().unwrap().home.clone();
+    let host_changed = |st: &Shared| {
+        let host = server::info(st);
+        st.lock()
+            .unwrap()
+            .emit(json!({"type": "host", "host": host}));
+    };
+    match req["op"].as_str() {
+        Some("status") => {
+            let g = st.lock().unwrap();
+            let mut online: Vec<&str> = g.links.iter().map(|l| l.device.as_str()).collect();
+            online.sort();
+            online.dedup();
+            json!({"version": env!("CARGO_PKG_VERSION"), "devices": online.len(), "codex": g.codex.is_some(),
+                   "sessions": g.sessions.len(), "waiting": g.pending.len(), "listening": !g.bound.is_empty()})
+        }
+        // A pairing code and the link (and QR code) that carries it.
+        Some("pair_code") => {
+            let Some((code, expires_in)) = st.lock().unwrap().codes.current() else {
+                return err("too many wrong pairing codes; try again in a minute");
+            };
+            let info = server::info(st);
+            let mut link = format!(
+                "oarlo://pair?h={}&n={}&k={}&c={code}",
+                setup::encode(info["id"].as_str().unwrap_or("")),
+                setup::encode(info["name"].as_str().unwrap_or("")),
+                info["kind"].as_str().unwrap_or("")
+            );
+            for r in info["routes"].as_array().into_iter().flatten() {
+                link += &format!("&r={}", setup::encode(r["url"].as_str().unwrap_or("")));
+            }
+            json!({"code": code, "expires_in": expires_in, "link": link, "host": info})
+        }
+        Some("devices") => {
+            let online: Vec<String> = st
+                .lock()
+                .unwrap()
+                .links
+                .iter()
+                .map(|l| l.device.clone())
+                .collect();
+            let list: Vec<Value> = host::devices(&home)
+                .into_iter()
+                .map(|d| {
+                    let on = d["id"]
+                        .as_str()
+                        .is_some_and(|id| online.iter().any(|o| o == id));
+                    json!({"id": d["id"], "name": d["name"], "paired_at": d["paired_at"],
+                           "last_seen": d["last_seen"], "online": on})
+                })
+                .collect();
+            json!({"devices": list})
+        }
+        Some("revoke") => match host::revoke_device(&home, req["device"].as_str().unwrap_or("")) {
+            Ok(id) => {
+                let mut g = st.lock().unwrap();
+                for l in g.links.iter().filter(|l| l.device == id) {
+                    let _ =
+                        l.tx.send(json!({"type": "error", "code": "revoked", "close": true}));
+                }
+                g.links.retain(|l| l.device != id);
+                json!({"ok": true, "device": id})
+            }
+            Err(e) => err(e),
+        },
+        Some("route_add") => {
+            match host::add_route(
+                &home,
+                req["url"].as_str().unwrap_or(""),
+                req["public"] == true,
+            ) {
+                Ok(r) => {
+                    host_changed(st);
+                    json!({"ok": true, "route": r})
+                }
+                Err(e) => err(e),
+            }
+        }
+        Some("route_remove") => {
+            match host::remove_route(&home, req["url"].as_str().unwrap_or("")) {
+                Ok(()) => {
+                    host_changed(st);
+                    json!({"ok": true})
+                }
+                Err(e) => err(e),
+            }
+        }
+        _ => err("unknown op"),
+    }
 }
 
 /// Registers a subscriber. It first gets the current sessions and open requests, so it
@@ -446,11 +566,6 @@ pub fn dispatch(st: &Shared, req: &Value) -> Value {
         Some("pending") => {
             let g = st.lock().unwrap();
             json!({"pending": g.pending.iter().map(|(id, p)| State::pending_json(*id, p)).collect::<Vec<_>>()})
-        }
-        Some("status") => {
-            let g = st.lock().unwrap();
-            json!({"version": env!("CARGO_PKG_VERSION"), "phones": g.phones, "codex": g.codex.is_some(),
-                   "sessions": g.sessions.len(), "waiting": g.pending.len()})
         }
         Some("answer") => on_answer(st, req),
         Some("send") => on_send(st, req),

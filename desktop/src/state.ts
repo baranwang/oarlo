@@ -13,9 +13,10 @@ export type Session = {
 
 export type State = {
   running: boolean;
-  status: { version: string; phones: number; codex: boolean; sessions: number; waiting: number } | null;
+  status: { version: string; devices: number; codex: boolean; sessions: number; waiting: number } | null;
   sessions: Session[];
-  pairing: { link: string; remote: string[]; local: string; qr: string[] } | null;
+  pairing: { link: string; code: string; routes: { type: string; url: string; label: string | null }[]; qr: string[] } | null;
+  devices: { id: string; name: string; online: boolean; last_seen: number }[];
   plugin: boolean;
   cli: string | null;
   chatgpt_private: boolean;
