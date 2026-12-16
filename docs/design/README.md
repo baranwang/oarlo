@@ -6,15 +6,13 @@
 | [mobile.md](mobile.md) | 移动端产品设计：多主机、线路、每个页面和状态、连不上时的提示、中英文案 |
 | [desktop.md](desktop.md) | 桌面端产品设计：菜单栏弹窗 + 设置窗口，每个页面和状态、出错提示、中英文案、命令行对照 |
 
-视觉稿在 Figma：[Oarlo](https://www.figma.com/design/uOnvvjM944eMYlXYfHd0Nh/Untitled)
+视觉稿在 Figma：[Oarlo](https://www.figma.com/design/uOnvvjM944eMYlXYfHd0Nh/Untitled)。文件里只保留定稿；探索稿（v1、v2、桌面端四个方向）在版本历史「清理前（保留全部探索稿）」里。
 
 | 页面 | 内容 |
 | --- | --- |
-| Foundations | 颜色 token，亮色和暗色 |
-| Mobile | 手机端组件和全部页面，英文和中文对照 |
-| Desktop | 桌面端：菜单栏和设置窗口，中文和英文对照 |
-| Desktop · Directions | 桌面端的四个方向对比，选定了 A + C |
-| v1 · … | 第一版，仅供对照 |
+| Foundations | 颜色 token（亮色和暗色）、Kubai 图标、Kubai 风格的品牌图标 |
+| Mobile | 手机端组件和全部页面，英文和中文对照；「连接 · 手机端」是配对和连接流程 |
+| Desktop | 桌面端：菜单栏和设置窗口，中文和英文对照；「连接 · 主机端」是线路、Tailscale 和隧道的设置流程 |
 
 ## 共同规则
 

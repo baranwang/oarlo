@@ -1,6 +1,6 @@
 # 桌面端产品设计
 
-Oarlo 主机端（macOS 优先）。名词见 [glossary.md](glossary.md)，视觉稿在 Figma 的「Desktop」页。方向是 Desktop · Directions 页里 A（原生设置窗口）和 C（菜单栏优先）的组合。
+Oarlo 主机端（macOS 优先）。名词见 [glossary.md](glossary.md)，视觉稿在 Figma 的「Desktop」页。方向是探索阶段 A（原生设置窗口）和 C（菜单栏优先）的组合，四个方向的对比稿在 Figma 版本历史「清理前（保留全部探索稿）」里。
 
 ## 1. 定位
 
