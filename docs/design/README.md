@@ -33,7 +33,11 @@
     - 大小用等面积归一化（Nick Sherman 比例归一化，系数 0.5）：外框面积开方和 Kubai 图标的中位数对齐，外框不超过 19 px（24 格里）。新加品牌按同样的方法算。
     - 和 Kubai 图标一样放：列表行里是「小方块 + 4」，例如 24 的方块放 28 的图标。agent 标识（`Agent Icon / …`）里放大 1.6 倍，让图形占满 24 的框。
     - 改画品牌图形可能不符合对方的品牌规范，正式发布前要再核对。
-  - 服务商未知时回退到 Kubai 类型图标：局域网 `wifi`、私有网络 `shield`、隧道 `link`、公网 `globe`。主机 `laptop` / `server`，设备 `smartphone` / `tablet`。
+  - 服务商未知时回退到 Kubai 类型图标：局域网 `router`、私有网络 `shield`、隧道 `link`、公网 `globe`。主机 `laptop` / `server`，设备 `smartphone` / `tablet`。
+  - 图标按意思选，不按外形相近选：
+    - 侧边栏：概览 `layout-dashboard`、设备 `tablet-smartphone`（设备包括手机和平板）、线路 `route`（一条从 A 到 B 的路）、Agent `bot`（AI 助手，不用终端）、活动 `history`、通用 `settings`。
+    - 权限请求 `key-round`（正在请求授权；盾牌加勾像「已通过」）、提问 `circle-help`、计划 `list-checks`。
+    - 首页空状态 `messages`（空的是会话列表）；测试连接 `radar`（探测），停用 `ban`。
   - 悬停动效在 NSH 里怎么实现，实施时再查。
 - **字体**：手机用 iOS 文字样式（SF Pro，中文苹方），桌面用 Inter（参考 my0 UI Kit），代码用 JetBrains Mono。
 - **多语言**：界面文案按多语言准备，中英对照写在各页文档里，改措辞时两种语言一起改。
