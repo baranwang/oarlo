@@ -11,8 +11,21 @@ const USAGE: &str = "usage: oarlo <command>
   pair                             show a QR code, link and pairing code for a new device
   devices                          list the paired devices
   revoke <device>                  stop a device from connecting (id prefix is enough)
-  route add <wss://url> [--public] add a tunnel or public route devices can use
+  reset-credentials                revoke every device: all of them must pair again
+  route add <url> [--public]       add a route: a private-network ws:// address, or a
+                                   tunnel or public wss:// address
   route rm <url>                   remove a route added by hand
+  route off|on <url>               stop or start telling devices about a route
+  routes                           list the routes, in trying order, with their state
+  tunnel setup                     create a Cloudflare Tunnel from your account (opens the
+                                   browser to make an API token, then asks for it)
+  tunnel add --token <t> [--url <https://host>] | --url <https://host>
+                                   use a tunnel you already have: with its token Oarlo
+                                   runs cloudflared; with only the address you run it
+  tunnel rm | tunnel check         forget the tunnel / check that it answers
+  service on|off                   let devices connect, or refuse and disconnect them
+  port <number>                    move the device server to another port
+  activity [--device D]            what devices did here in the last 30 days
   codex-desktop [--force]          relaunch the ChatGPT desktop app on the shared Codex
                                    app-server, so the bridge sees its threads (unofficial)
   install [--config-dir D] [--from S]
@@ -51,7 +64,46 @@ fn run(args: &[String]) -> Result<(), String> {
         Some("revoke") => {
             call(json!({"op": "revoke", "device": arg(1).ok_or("revoke needs a device id")?}))
         }
+        Some("reset-credentials") => call(json!({"op": "reset_credentials"})),
+        Some("routes") => call(json!({"op": "routes"})),
+        Some("activity") => call(json!({"op": "activity", "device": flag(args, "--device")?})),
+        Some("service") => match arg(1) {
+            Some(v @ ("on" | "off")) => call(json!({"op": "service_set", "on": v == "on"})),
+            _ => Err("usage: oarlo service on|off".into()),
+        },
+        Some("port") => {
+            let port: u64 = arg(1)
+                .and_then(|p| p.parse().ok())
+                .ok_or("usage: oarlo port <number>")?;
+            call(json!({"op": "port_set", "port": port}))
+        }
+        Some("tunnel") => match arg(1) {
+            Some("setup") => tunnel_setup(),
+            Some("add") => {
+                let url = flag(args, "--url")?;
+                let token = flag(args, "--token")?;
+                let url = match (url, token) {
+                    (Some(u), _) => u.to_string(),
+                    (None, Some(t)) => ask(&format!(
+                        "The tunnel's address (https://…) for token {}…: ",
+                        &t[..t.len().min(6)]
+                    ))?,
+                    (None, None) => {
+                        return Err(
+                            "usage: oarlo tunnel add --token <t> [--url <https://host>]".into()
+                        );
+                    }
+                };
+                call(json!({"op": "tunnel_add", "url": url, "token": token}))
+            }
+            Some("rm") => call(json!({"op": "tunnel_remove"})),
+            Some("check") => call(json!({"op": "tunnel_check", "wait": 10})),
+            _ => Err("usage: oarlo tunnel setup | add | rm | check".into()),
+        },
         Some("route") => match (arg(1), arg(2)) {
+            (Some(v @ ("off" | "on")), Some(url)) => {
+                call(json!({"op": "route_set", "url": url, "off": v == "off"}))
+            }
             (Some("add"), Some(url)) => {
                 call(json!({"op": "route_add", "url": url, "public": arg(3) == Some("--public")}))
             }
@@ -194,6 +246,83 @@ fn pair() -> Result<(), String> {
     println!(
         "The code is valid for {} minutes and works once.",
         r["expires_in"].as_u64().unwrap_or(600).div_ceil(60)
+    );
+    Ok(())
+}
+
+fn ask(prompt: &str) -> Result<String, String> {
+    print!("{prompt}");
+    std::io::stdout().flush().map_err(|e| e.to_string())?;
+    let mut line = String::new();
+    std::io::stdin()
+        .read_line(&mut line)
+        .map_err(|e| e.to_string())?;
+    Ok(line.trim().to_string())
+}
+
+fn local(req: Value) -> Result<Value, String> {
+    let r = ipc::request(&ipc::socket_path(), &req).map_err(daemon_error)?;
+    match r["error"].as_str() {
+        Some(e) => Err(e.into()),
+        None => Ok(r),
+    }
+}
+
+/// `oarlo tunnel setup`: an API token from the template link, a domain, a subdomain; then
+/// the daemon creates the tunnel, its DNS record, and runs cloudflared.
+fn tunnel_setup() -> Result<(), String> {
+    if oarlo::tunnel::cloudflared().is_none() {
+        return Err("cloudflared is not installed: `brew install cloudflared` (or see Cloudflare's docs), then run this again".into());
+    }
+    println!(
+        "Create an API token for Oarlo in your browser (Cloudflare Tunnel: Edit, DNS: Edit, Zone: Read are filled in):"
+    );
+    println!("  {}", oarlo::tunnel::TOKEN_LINK);
+    let _ = std::process::Command::new("open")
+        .arg(oarlo::tunnel::TOKEN_LINK)
+        .status();
+    let token = ask("Paste the token here: ")?;
+    let zones = local(json!({"op": "tunnel_zones", "api_token": token}))?["zones"].clone();
+    let list = zones.as_array().cloned().unwrap_or_default();
+    if list.is_empty() {
+        return Err("this Cloudflare account has no domains yet. A tunnel needs a domain on Cloudflare; without one, Tailscale also lets you reach this host from anywhere".into());
+    }
+    for (i, z) in list.iter().enumerate() {
+        println!("  {}. {}", i + 1, z["name"].as_str().unwrap_or(""));
+    }
+    let pick: usize = if list.len() == 1 {
+        1
+    } else {
+        ask("Domain number: ")?
+            .parse()
+            .map_err(|_| "not a number")?
+    };
+    let z = list.get(pick.wrapping_sub(1)).ok_or("no such domain")?;
+    let sub = ask("Subdomain [oarlo]: ")?;
+    let sub = if sub.is_empty() {
+        "oarlo".to_string()
+    } else {
+        sub
+    };
+    let base = json!({"op": "tunnel_setup", "api_token": token, "zone": z["id"], "zone_name": z["name"], "account": z["account"], "subdomain": sub});
+    for (step, what) in [
+        ("create", "Create the tunnel"),
+        ("dns", "Add the DNS record"),
+        ("start", "Start cloudflared"),
+    ] {
+        let mut req = base.clone();
+        req["step"] = step.into();
+        local(req)?;
+        println!("✓ {what}");
+    }
+    let up = local(json!({"op": "tunnel_check", "wait": 30}))?["ok"] == true;
+    println!(
+        "{}",
+        if up {
+            "The tunnel is connected. Paired devices get the new route automatically."
+        } else {
+            "The tunnel isn't answering yet: `oarlo tunnel check` again in a minute."
+        }
     );
     Ok(())
 }

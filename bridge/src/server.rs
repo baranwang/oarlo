@@ -55,38 +55,48 @@ pub fn info(st: &daemon::Shared) -> Value {
     })
 }
 
-/// Listens on `fixed`, or with `auto` on `host::listen_addrs`, rescanned as addresses
-/// come and go; devices hear of new routes as a `host` event.
+/// Listens on `fixed`, or with `auto` on `host::listen_addrs` for the configured port,
+/// rescanned as addresses and the port change; devices hear of new routes as a `host` event.
+/// A listener whose address is no longer wanted stops.
 pub fn serve(st: daemon::Shared, fixed: Vec<SocketAddr>, auto: bool) {
     thread::spawn(move || {
         loop {
+            let home = st.lock().unwrap().home.clone();
+            let port = host::port(&home);
             let want = if auto {
-                host::listen_addrs()
+                host::listen_addrs(port)
             } else {
                 fixed.clone()
             };
-            let mut added = false;
+            let mut changed = {
+                let mut g = st.lock().unwrap();
+                let before = g.bound.len();
+                g.bound.retain(|a| want.contains(a));
+                g.bound.len() != before
+            };
+            let mut port_error = None;
             for addr in want {
                 if st.lock().unwrap().bound.contains(&addr) {
                     continue;
                 }
-                match TcpListener::bind(addr) {
+                match TcpListener::bind(addr).and_then(|l| l.set_nonblocking(true).map(|()| l)) {
                     Ok(l) => {
                         eprintln!("oarlo: devices can connect on ws://{addr}");
                         st.lock().unwrap().bound.push(addr);
-                        added = true;
+                        changed = true;
                         let st = st.clone();
-                        thread::spawn(move || {
-                            for stream in l.incoming().flatten() {
-                                let st = st.clone();
-                                thread::spawn(move || connection(&st, stream));
-                            }
-                        });
+                        thread::spawn(move || listen(&st, &l, addr));
                     }
-                    Err(e) => eprintln!("oarlo: cannot listen on {addr}: {e}"),
+                    Err(e) => {
+                        if addr.ip().is_loopback() && e.kind() == std::io::ErrorKind::AddrInUse {
+                            port_error = Some(addr.port());
+                        }
+                        eprintln!("oarlo: cannot listen on {addr}: {e}");
+                    }
                 }
             }
-            if added {
+            st.lock().unwrap().port_error = port_error;
+            if changed {
                 let host = info(&st);
                 st.lock()
                     .unwrap()
@@ -95,15 +105,50 @@ pub fn serve(st: daemon::Shared, fixed: Vec<SocketAddr>, auto: bool) {
             if !auto {
                 return;
             }
-            // shortcut: a vanished address keeps its (dead) listener until restart; fine for v1.
-            thread::sleep(RESCAN);
+            // Every RESCAN, or at once when asked (a new port, a route changed).
+            for _ in 0..RESCAN.as_secs() {
+                if std::mem::take(&mut st.lock().unwrap().rescan) {
+                    break;
+                }
+                thread::sleep(Duration::from_secs(1));
+            }
         }
     });
 }
 
+fn listen(st: &daemon::Shared, l: &TcpListener, addr: SocketAddr) {
+    while st.lock().unwrap().bound.contains(&addr) {
+        match l.accept() {
+            Ok((stream, _)) => {
+                let _ = stream.set_nonblocking(false);
+                let st = st.clone();
+                thread::spawn(move || connection(&st, stream));
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::WouldBlock => {
+                thread::sleep(Duration::from_millis(150))
+            }
+            Err(_) => thread::sleep(Duration::from_millis(500)),
+        }
+    }
+}
+
 static CONN: AtomicU64 = AtomicU64::new(1);
 
+/// The route a connection came in on: the tunnel when it arrives on localhost and a tunnel
+/// runs (cloudflared connects from this host), else the address it reached.
+fn route_of(st: &daemon::Shared, local: Option<SocketAddr>) -> String {
+    let Some(a) = local else { return String::new() };
+    let home = st.lock().unwrap().home.clone();
+    if a.ip().is_loopback()
+        && let Some(t) = crate::tunnel::route(&home)
+    {
+        return t["url"].as_str().unwrap_or_default().to_string();
+    }
+    format!("ws://{a}")
+}
+
 fn connection(st: &daemon::Shared, stream: TcpStream) {
+    let local = stream.local_addr().ok();
     let Ok(mut socket) = tungstenite::accept(stream) else {
         return;
     };
@@ -116,7 +161,10 @@ fn connection(st: &daemon::Shared, stream: TcpStream) {
     let (tx, rx) = mpsc::channel::<Value>();
     let _ = tx.send(json!({"type": "hello", "nonce": nonce,
         "host": {"id": host::id(&home), "version": env!("CARGO_PKG_VERSION")}}));
-    let mut device: Option<String> = None;
+    if !host::service_on(&home) {
+        let _ = tx.send(json!({"type": "error", "code": "service_off", "close": true}));
+    }
+    let mut device: Option<(String, String)> = None;
     let _ = ws::pump(&mut socket, &rx, |text| {
         let Ok(req) = serde_json::from_str::<Value>(text) else {
             return;
@@ -128,8 +176,18 @@ fn connection(st: &daemon::Shared, stream: TcpStream) {
                     Ok((id, proof)) => {
                         let _ =
                             tx.send(json!({"type": "authed", "proof": proof, "host": info(st)}));
-                        attach(st, conn, &id, &tx);
-                        device = Some(id);
+                        let route = route_of(st, local);
+                        let name = device_name(&home, &id);
+                        attach(st, conn, &id, &name, &route, &tx);
+                        crate::activity::log(
+                            &home,
+                            &id,
+                            &name,
+                            "connected",
+                            "",
+                            &route_label(st, &route),
+                        );
+                        device = Some((id, name));
                     }
                     Err(code) => {
                         let _ = tx.send(json!({"type": "error", "code": code, "close": true}));
@@ -138,7 +196,16 @@ fn connection(st: &daemon::Shared, stream: TcpStream) {
                 return;
             }
             (None, _) => json!({"error": "this device is not paired", "code": "unauthorized"}),
-            (Some(_), _) => daemon::dispatch(st, &req),
+            (Some((id, name)), _) => {
+                let audit = audit(st, &req);
+                let reply = daemon::dispatch(st, &req);
+                if let Some((action, session, detail)) = audit
+                    && reply["error"].is_null()
+                {
+                    crate::activity::log(&home, id, name, action, &session, &detail);
+                }
+                reply
+            }
         };
         if !req["rid"].is_null() {
             reply["rid"] = req["rid"].clone();
@@ -146,6 +213,85 @@ fn connection(st: &daemon::Shared, stream: TcpStream) {
         }
     });
     st.lock().unwrap().links.retain(|l| l.conn != conn);
+    if let Some((id, name)) = &device {
+        crate::activity::log(&home, id, name, "disconnected", "", "");
+    }
+}
+
+fn device_name(home: &Path, id: &str) -> String {
+    host::devices(home)
+        .into_iter()
+        .find(|d| d["id"] == id)
+        .and_then(|d| d["name"].as_str().map(str::to_string))
+        .unwrap_or_default()
+}
+
+/// "Local network", "Tailscale", "Cloudflare" for a route's url.
+pub fn route_label(st: &daemon::Shared, url: &str) -> String {
+    let (home, bound) = {
+        let g = st.lock().unwrap();
+        (g.home.clone(), g.bound.clone())
+    };
+    host::route_list(&home, &bound)
+        .into_iter()
+        .find(|r| r["url"] == url)
+        .map(|r| {
+            r["label"]
+                .as_str()
+                .filter(|l| *l != "This computer")
+                .unwrap_or(match r["type"].as_str() {
+                    Some("private") => "private",
+                    Some("tunnel") => "tunnel",
+                    Some("public") => "public",
+                    _ => "lan",
+                })
+                .to_string()
+        })
+        .unwrap_or_default()
+}
+
+/// What a device's request does, for the activity log: action, session title, details.
+fn audit(st: &daemon::Shared, req: &Value) -> Option<(&'static str, String, String)> {
+    let g = st.lock().unwrap();
+    let title = |sid: &str| {
+        g.sessions
+            .get(sid)
+            .map(|s| s.title.clone())
+            .unwrap_or_default()
+    };
+    let session_of = |key: &str| {
+        g.sessions
+            .keys()
+            .find(|k| k.starts_with(key))
+            .map(|k| title(k))
+            .unwrap_or_default()
+    };
+    match req["op"].as_str()? {
+        "answer" => {
+            let p = g.pending.get(&req["id"].as_u64()?)?;
+            let a = &req["answer"];
+            let action = if a["allow"] == true {
+                "allowed"
+            } else if a["answers"].is_object() {
+                "answered"
+            } else {
+                "denied"
+            };
+            let detail = format!(
+                "{} · {}",
+                p.tool_name,
+                crate::claude::summary(&p.tool_input)
+            );
+            Some((action, title(&p.session_id), detail))
+        }
+        "send" => Some(("sent", session_of(req["session"].as_str()?), String::new())),
+        "stop" => Some((
+            "stopped",
+            session_of(req["session"].as_str()?),
+            String::new(),
+        )),
+        _ => None,
+    }
 }
 
 fn pair(st: &daemon::Shared, home: &Path, req: &Value) -> Value {
@@ -190,11 +336,21 @@ fn authenticate(home: &Path, nonce: &str, req: &Value) -> Result<(String, String
 }
 
 /// Starts streaming events to an authenticated device.
-fn attach(st: &daemon::Shared, conn: u64, device: &str, tx: &mpsc::Sender<Value>) {
+fn attach(
+    st: &daemon::Shared,
+    conn: u64,
+    device: &str,
+    name: &str,
+    route: &str,
+    tx: &mpsc::Sender<Value>,
+) {
     let rx = daemon::subscribe(st);
     st.lock().unwrap().links.push(daemon::Link {
         conn,
         device: device.to_string(),
+        name: name.to_string(),
+        route: route.to_string(),
+        since: daemon::now(),
         tx: tx.clone(),
     });
     let fwd = tx.clone();

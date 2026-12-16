@@ -211,4 +211,68 @@ fn device_server() {
     let (_, a) = auth(&url, "device-0001", &token);
     assert_eq!(a["code"], "revoked");
     assert_eq!(local(&sock, json!({"op": "status"}))["devices"], 0);
+
+    // A route turned off on the host leaves the devices' list.
+    let (mut ws, _) = {
+        let code = local(&sock, json!({"op": "pair_code"}))["code"]
+            .as_str()
+            .unwrap()
+            .to_string();
+        let (mut p, _) = connect(&url).unwrap();
+        next(&mut p);
+        send(
+            &mut p,
+            json!({"rid": 1, "op": "pair", "code": code, "device": device}),
+        );
+        let token = next(&mut p)["token"].as_str().unwrap().to_string();
+        let (ws, a) = auth(&url, "device-0001", &token);
+        assert_eq!(a["type"], "authed");
+        (ws, token)
+    };
+    local(
+        &sock,
+        json!({"op": "route_set", "url": "wss://oarlo.example.com", "off": true}),
+    );
+    let h = until(&mut ws, |v| v["type"] == "host");
+    assert!(
+        h["host"]["routes"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|r| r["type"] != "tunnel")
+    );
+    let routes = local(&sock, json!({"op": "routes"}));
+    let tunnel = routes["routes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|r| r["type"] == "tunnel")
+        .cloned()
+        .unwrap();
+    assert_eq!(tunnel["state"], "off");
+
+    // The host's log has the device's connections and nothing it said.
+    let log = local(&sock, json!({"op": "activity"}));
+    let actions: Vec<&str> = log["activity"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|e| e["action"].as_str())
+        .collect();
+    assert!(
+        actions.contains(&"connected") && actions.contains(&"disconnected"),
+        "{actions:?}"
+    );
+
+    // Turning the service off disconnects devices and refuses new connections.
+    local(&sock, json!({"op": "service_set", "on": false}));
+    assert_eq!(
+        until(&mut ws, |v| v["type"] == "error")["code"],
+        "service_off"
+    );
+    let (mut ws, _) = connect(&url).unwrap();
+    next(&mut ws);
+    assert_eq!(next(&mut ws)["code"], "service_off");
+    local(&sock, json!({"op": "service_set", "on": true}));
+    assert_eq!(local(&sock, json!({"op": "status"}))["service"], true);
 }

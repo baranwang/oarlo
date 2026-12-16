@@ -8,8 +8,9 @@
 //! - `sessions/<id>/inbox/*.json`: messages and stops for the plugin to deliver
 //! - `host.json`, `devices.json`, `routes.json`: this host and its paired devices (see `host`)
 use crate::{
+    activity,
     claude::{self, Answer},
-    codex, host, server, setup,
+    codex, host, server, setup, tunnel,
 };
 use serde_json::{Map, Value, json};
 use std::{
@@ -120,12 +121,23 @@ pub struct State {
     pub codes: host::Codes,
     /// Addresses the device server listens on.
     pub bound: Vec<SocketAddr>,
+    /// The port another program holds, when the device server can't take it.
+    pub port_error: Option<u16>,
+    /// Asks the device server to look at its addresses again now.
+    pub rescan: bool,
+    pub tunnel: Arc<Mutex<tunnel::Health>>,
+    /// The last "Test connection" result per route url.
+    pub route_tests: std::collections::HashMap<String, bool>,
 }
 
 /// A paired device's live connection; `tx` reaches it.
 pub struct Link {
     pub conn: u64,
     pub device: String,
+    pub name: String,
+    /// The route it came in on (a route's url).
+    pub route: String,
+    pub since: u64,
     pub tx: mpsc::Sender<Value>,
 }
 
@@ -395,8 +407,14 @@ pub fn serve(sock: &Path, opts: Options) -> io::Result<()> {
         links: vec![],
         codes: host::Codes::default(),
         bound: vec![],
+        port_error: None,
+        rescan: false,
+        tunnel: Arc::new(Mutex::new(tunnel::Health::default())),
+        route_tests: Default::default(),
     };
     state.load();
+    activity::prune(&home);
+    tunnel::supervise(home.clone(), state.tunnel.clone());
     let state: Shared = Arc::new(Mutex::new(state));
 
     let watcher = state.clone();
@@ -440,102 +458,308 @@ fn handle(conn: UnixStream, st: &Shared) -> io::Result<()> {
 
 /// Ops only this host's own user can make, through the control socket (mode 600):
 /// devices never reach them.
-const LOCAL_OPS: [&str; 6] = [
+const LOCAL_OPS: [&str; 20] = [
     "status",
     "pair_code",
     "devices",
     "revoke",
+    "reset_credentials",
+    "routes",
     "route_add",
     "route_remove",
+    "route_set",
+    "route_order",
+    "route_test",
+    "service_set",
+    "port_set",
+    "activity",
+    "tunnel_add",
+    "tunnel_remove",
+    "tunnel_zones",
+    "tunnel_setup",
+    "tunnel_check",
+    "agents",
 ];
+
+/// Disconnects every live connection of the devices `which` accepts.
+fn drop_links(st: &Shared, code: &str, which: impl Fn(&str) -> bool) {
+    let mut g = st.lock().unwrap();
+    for l in g.links.iter().filter(|l| which(&l.device)) {
+        let _ =
+            l.tx.send(json!({"type": "error", "code": code, "close": true}));
+    }
+    g.links.retain(|l| !which(&l.device));
+}
+
+/// Routes as the desktop shows them: each with its state (`in_use`, `available`,
+/// `unreachable`, `off`) and, when it can't be reached, why.
+fn route_states(st: &Shared) -> Vec<Value> {
+    let (home, bound, used, tests, health) = {
+        let g = st.lock().unwrap();
+        let used: Vec<String> = g.links.iter().map(|l| l.route.clone()).collect();
+        (
+            g.home.clone(),
+            g.bound.clone(),
+            used,
+            g.route_tests.clone(),
+            g.tunnel.lock().unwrap().clone(),
+        )
+    };
+    host::route_list(&home, &bound)
+        .into_iter()
+        .map(|mut r| {
+            let url = r["url"].as_str().unwrap_or_default().to_string();
+            let down = match r["type"].as_str() {
+                Some("tunnel") => health.ok == Some(false) || health.error.is_some(),
+                _ => tests.get(&url) == Some(&false),
+            };
+            r["state"] = if r["off"] == true {
+                "off"
+            } else if used.contains(&url) {
+                "in_use"
+            } else if down {
+                "unreachable"
+            } else {
+                "available"
+            }
+            .into();
+            if down && r["type"] == "tunnel" {
+                r["reason"] = health
+                    .error
+                    .clone()
+                    .unwrap_or_else(|| "tunnel_down".into())
+                    .into();
+            } else if down {
+                r["reason"] = "no_answer".into();
+            }
+            r
+        })
+        .collect()
+}
+
+/// What is wrong, most serious first: `port_in_use`, `tunnel_down`, `cloudflared_missing`, `route_down`.
+fn problems(st: &Shared) -> Vec<Value> {
+    let port_error = st.lock().unwrap().port_error;
+    let mut out = vec![];
+    if let Some(p) = port_error {
+        out.push(json!({"code": "port_in_use", "port": p}));
+    }
+    for r in route_states(st) {
+        if r["state"] == "unreachable" {
+            let code = r["reason"]
+                .as_str()
+                .filter(|c| *c == "cloudflared_missing" || *c == "tunnel_down");
+            out.push(
+                json!({"code": code.unwrap_or("route_down"), "url": r["url"], "label": r["label"]}),
+            );
+        }
+    }
+    out
+}
 
 fn local(st: &Shared, req: &Value) -> Value {
     let home = st.lock().unwrap().home.clone();
     let host_changed = |st: &Shared| {
+        st.lock().unwrap().rescan = true;
         let host = server::info(st);
         st.lock()
             .unwrap()
             .emit(json!({"type": "host", "host": host}));
     };
+    let ok = |r: Result<(), String>| r.map_or_else(err, |()| json!({"ok": true}));
     match req["op"].as_str() {
         Some("status") => {
+            let problems = problems(st);
             let g = st.lock().unwrap();
             let mut online: Vec<&str> = g.links.iter().map(|l| l.device.as_str()).collect();
             online.sort();
             online.dedup();
             json!({"version": env!("CARGO_PKG_VERSION"), "devices": online.len(), "codex": g.codex.is_some(),
-                   "sessions": g.sessions.len(), "waiting": g.pending.len(), "listening": !g.bound.is_empty()})
+                   "sessions": g.sessions.len(), "waiting": g.pending.len(), "listening": !g.bound.is_empty(),
+                   "service": host::service_on(&home), "port": host::port(&home), "problems": problems,
+                   "host": {"id": host::id(&home), "name": host::name(&home), "kind": host::kind()},
+                   "paired": host::devices(&home).len()})
         }
-        // A pairing code and the link (and QR code) that carries it.
+        // A pairing code and the link (and QR code) that carries it; routes that can't be
+        // reached now are left out of the link and listed as `left_out`.
         Some("pair_code") => {
             let Some((code, expires_in)) = st.lock().unwrap().codes.current() else {
                 return err("too many wrong pairing codes; try again in a minute");
             };
             let info = server::info(st);
+            let states = route_states(st);
+            let down = |url: &Value| {
+                states
+                    .iter()
+                    .any(|r| r["url"] == *url && r["state"] == "unreachable")
+            };
             let mut link = format!(
                 "oarlo://pair?h={}&n={}&k={}&c={code}",
                 setup::encode(info["id"].as_str().unwrap_or("")),
                 setup::encode(info["name"].as_str().unwrap_or("")),
                 info["kind"].as_str().unwrap_or("")
             );
+            let (mut included, mut left_out) = (vec![], vec![]);
             for r in info["routes"].as_array().into_iter().flatten() {
-                link += &format!("&r={}", setup::encode(r["url"].as_str().unwrap_or("")));
+                if down(&r["url"]) {
+                    left_out.push(r.clone());
+                } else {
+                    link += &format!("&r={}", setup::encode(r["url"].as_str().unwrap_or("")));
+                    included.push(r.clone());
+                }
             }
-            json!({"code": code, "expires_in": expires_in, "link": link, "host": info})
+            json!({"code": code, "expires_in": expires_in, "link": link, "host": info,
+                   "included": included, "left_out": left_out})
         }
         Some("devices") => {
-            let online: Vec<String> = st
+            let live: Vec<(String, String, u64)> = st
                 .lock()
                 .unwrap()
                 .links
                 .iter()
-                .map(|l| l.device.clone())
+                .map(|l| (l.device.clone(), l.route.clone(), l.since))
                 .collect();
             let list: Vec<Value> = host::devices(&home)
                 .into_iter()
                 .map(|d| {
-                    let on = d["id"]
-                        .as_str()
-                        .is_some_and(|id| online.iter().any(|o| o == id));
+                    let on = live.iter().find(|(id, ..)| d["id"] == id.as_str());
                     json!({"id": d["id"], "name": d["name"], "paired_at": d["paired_at"],
-                           "last_seen": d["last_seen"], "online": on})
+                           "last_seen": d["last_seen"], "online": on.is_some(),
+                           "route": on.map(|(_, r, _)| server::route_label(st, r)), "since": on.map(|(.., s)| *s)})
                 })
                 .collect();
             json!({"devices": list})
         }
         Some("revoke") => match host::revoke_device(&home, req["device"].as_str().unwrap_or("")) {
             Ok(id) => {
-                let mut g = st.lock().unwrap();
-                for l in g.links.iter().filter(|l| l.device == id) {
-                    let _ =
-                        l.tx.send(json!({"type": "error", "code": "revoked", "close": true}));
-                }
-                g.links.retain(|l| l.device != id);
+                drop_links(st, "revoked", |d| d == id);
                 json!({"ok": true, "device": id})
             }
             Err(e) => err(e),
         },
-        Some("route_add") => {
-            match host::add_route(
-                &home,
-                req["url"].as_str().unwrap_or(""),
-                req["public"] == true,
-            ) {
-                Ok(r) => {
-                    host_changed(st);
-                    json!({"ok": true, "route": r})
+        // Every device must pair again.
+        Some("reset_credentials") => {
+            for d in host::devices(&home) {
+                let _ = host::revoke_device(&home, d["id"].as_str().unwrap_or_default());
+            }
+            drop_links(st, "revoked", |_| true);
+            json!({"ok": true})
+        }
+        Some("routes") => {
+            json!({"routes": route_states(st), "tailscale": host::on_path("tailscale") || std::path::Path::new("/Applications/Tailscale.app").exists()})
+        }
+        Some("route_add") => match host::add_route(
+            &home,
+            req["url"].as_str().unwrap_or(""),
+            req["public"] == true,
+        ) {
+            Ok(r) => {
+                host_changed(st);
+                json!({"ok": true, "route": r})
+            }
+            Err(e) => err(e),
+        },
+        Some("route_remove") => {
+            let r = host::remove_route(&home, req["url"].as_str().unwrap_or(""));
+            host_changed(st);
+            ok(r)
+        }
+        Some("route_set") => {
+            let r =
+                host::set_route_off(&home, req["url"].as_str().unwrap_or(""), req["off"] == true)
+                    .map_err(|e| e.to_string());
+            host_changed(st);
+            ok(r)
+        }
+        Some("route_order") => {
+            let r =
+                host::set_setting(&home, "order", req["urls"].clone()).map_err(|e| e.to_string());
+            host_changed(st);
+            ok(r)
+        }
+        // Does this address answer? Also remembered for the route's state.
+        Some("route_test") => {
+            let url = req["url"].as_str().unwrap_or("").to_string();
+            let up = tunnel::probe(&url);
+            st.lock().unwrap().route_tests.insert(url, up);
+            json!({"ok": up})
+        }
+        Some("service_set") => {
+            let on = req["on"] != false;
+            if let Err(e) = host::set_setting(&home, "service", on.into()) {
+                return err(e.to_string());
+            }
+            if !on {
+                drop_links(st, "service_off", |_| true);
+            }
+            json!({"ok": true, "service": on})
+        }
+        Some("port_set") => {
+            let Some(port) = req["port"]
+                .as_u64()
+                .and_then(|p| u16::try_from(p).ok())
+                .filter(|p| *p >= 1024)
+            else {
+                return err("the port must be a number from 1024 to 65535");
+            };
+            let r = host::set_setting(&home, "port", port.into()).map_err(|e| e.to_string());
+            host_changed(st);
+            ok(r)
+        }
+        Some("activity") => {
+            json!({"activity": activity::list(&home, req["device"].as_str(), req["action"].as_str())})
+        }
+        Some("tunnel_add") => match tunnel::add(
+            &home,
+            req["url"].as_str().unwrap_or(""),
+            req["token"].as_str(),
+        ) {
+            Ok(_) => {
+                tunnel::recheck(&st.lock().unwrap().tunnel);
+                host_changed(st);
+                json!({"ok": true})
+            }
+            Err(e) => err(e),
+        },
+        Some("tunnel_remove") => {
+            let r = tunnel::remove(&home);
+            host_changed(st);
+            ok(r)
+        }
+        Some("tunnel_zones") => tunnel::zones(req["api_token"].as_str().unwrap_or("")).map_or_else(
+            err,
+            |z| json!({"zones": z, "token_link": tunnel::TOKEN_LINK}),
+        ),
+        Some("tunnel_setup") => {
+            let step = req["step"].as_str().unwrap_or("");
+            match tunnel::setup_step(&home, step, req) {
+                Ok(v) => {
+                    if step == "start" {
+                        tunnel::recheck(&st.lock().unwrap().tunnel);
+                        host_changed(st);
+                    }
+                    json!({"ok": true, "result": v})
                 }
                 Err(e) => err(e),
             }
         }
-        Some("route_remove") => {
-            match host::remove_route(&home, req["url"].as_str().unwrap_or("")) {
-                Ok(()) => {
-                    host_changed(st);
-                    json!({"ok": true})
-                }
-                Err(e) => err(e),
-            }
+        // "Check again": probe the tunnel (and wait a little for a fresh cloudflared).
+        Some("tunnel_check") => {
+            let url = tunnel::route(&home).and_then(|r| r["url"].as_str().map(str::to_string));
+            let up =
+                url.is_some_and(|u| tunnel::wait_connected(&u, req["wait"].as_u64().unwrap_or(0)));
+            st.lock().unwrap().tunnel.lock().unwrap().ok = Some(up);
+            json!({"ok": up})
+        }
+        Some("agents") => {
+            let g = st.lock().unwrap();
+            let running = g
+                .sessions
+                .values()
+                .filter(|s| s.status == "working")
+                .count();
+            json!({"sessions": g.sessions.len(), "running": running, "waiting": g.pending.len(),
+                   "codex_connected": g.codex.is_some()})
         }
         _ => err("unknown op"),
     }

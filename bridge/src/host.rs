@@ -6,6 +6,7 @@
 //! - `host.json`: `{"id": "...", "name": "..."}`; the id is made once, the name optional
 //! - `devices.json`: the paired devices and their credentials (mode 600)
 //! - `routes.json`: routes added by hand, `[{"type": "tunnel", "url": "wss://..."}]`
+//! - `settings.json`: `{"port": 7600, "service": true, "order": [url…], "off": [url…]}`
 use hmac::{Hmac, Mac};
 use serde_json::{Value, json};
 use sha2::Sha256;
@@ -183,27 +184,74 @@ pub fn interfaces() -> Vec<(Ipv4Addr, &'static str, Option<&'static str>)> {
     out
 }
 
-/// Where the device server listens by default: localhost and the addresses of
-/// `interfaces`, never 0.0.0.0.
-pub fn listen_addrs() -> Vec<SocketAddr> {
-    let mut out = vec![SocketAddr::from(([127, 0, 0, 1], PORT))];
+// ---- settings ----
+
+pub fn settings(home: &Path) -> Value {
+    match read_json(&home.join("settings.json")) {
+        Value::Object(m) => Value::Object(m),
+        _ => json!({}),
+    }
+}
+
+pub fn set_setting(home: &Path, key: &str, value: Value) -> io::Result<()> {
+    let mut v = settings(home);
+    v[key] = value;
+    write_private(&home.join("settings.json"), &v.to_string())
+}
+
+/// The device server's port (`settings.json` `port`, default 7600).
+pub fn port(home: &Path) -> u16 {
+    settings(home)["port"]
+        .as_u64()
+        .and_then(|p| u16::try_from(p).ok())
+        .filter(|p| *p >= 1024)
+        .unwrap_or(PORT)
+}
+
+/// Whether devices may connect (the service switch; on unless turned off).
+pub fn service_on(home: &Path) -> bool {
+    settings(home)["service"] != false
+}
+
+/// Where the device server listens: localhost and the addresses of `interfaces`, never 0.0.0.0.
+pub fn listen_addrs(port: u16) -> Vec<SocketAddr> {
+    let mut out = vec![SocketAddr::from(([127, 0, 0, 1], port))];
     out.extend(
         interfaces()
             .into_iter()
-            .map(|(ip, ..)| SocketAddr::new(IpAddr::V4(ip), PORT)),
+            .map(|(ip, ..)| SocketAddr::new(IpAddr::V4(ip), port)),
     );
     out
 }
 
-/// The routes devices are told about: the `bound` addresses (localhost only when it is
-/// the only one) and the routes added by hand.
-pub fn routes(home: &Path, bound: &[SocketAddr]) -> Vec<Value> {
+/// Which app put this Mac on its private network, when it can be told: "Surge", "Tailscale".
+pub fn private_source() -> Option<&'static str> {
+    let running = |args: &[&str]| {
+        Command::new("pgrep")
+            .args(args)
+            .output()
+            .is_ok_and(|o| o.status.success())
+    };
+    if running(&["-x", "Surge"]) {
+        Some("Surge")
+    } else if running(&["-if", "Tailscale.app|IPNExtension|tailscaled"]) {
+        Some("Tailscale")
+    } else {
+        None
+    }
+}
+
+/// Every route of this host in trying order, turned-off ones included (`"off": true`):
+/// the `bound` addresses (localhost only when it is the only one),
+/// the tunnel, and the routes added by hand.
+pub fn route_list(home: &Path, bound: &[SocketAddr]) -> Vec<Value> {
     let only_local = bound.iter().all(|a| a.ip().is_loopback());
     let names: Vec<(IpAddr, String)> = if_addrs::get_if_addrs()
         .unwrap_or_default()
         .into_iter()
         .map(|i| (i.ip(), i.name))
         .collect();
+    let mut source: Option<Option<&str>> = None;
     let mut out: Vec<Value> = bound
         .iter()
         .filter(|a| only_local || !a.ip().is_loopback())
@@ -213,23 +261,105 @@ pub fn routes(home: &Path, bound: &[SocketAddr]) -> Vec<Value> {
                 .find(|(ip, _)| *ip == a.ip())
                 .map_or("", |(_, n)| n.as_str());
             let (kind, label) = classify(a.ip(), iface);
-            json!({"type": kind, "url": format!("ws://{a}"), "label": label})
+            let mut r = json!({"type": kind, "url": format!("ws://{a}"), "label": label});
+            if label == Some("Tailscale") {
+                r["source"] = (*source.get_or_insert_with(private_source)).into();
+            }
+            r
         })
         .collect();
+    if let Some(t) = crate::tunnel::route(home) {
+        out.push(t);
+    }
     if let Value::Array(manual) = read_json(&home.join("routes.json")) {
-        out.extend(manual.into_iter().filter(|r| r["url"].is_string()));
+        out.extend(
+            manual
+                .into_iter()
+                .filter(|r| r["url"].is_string())
+                .map(|mut r| {
+                    r["manual"] = true.into();
+                    r
+                }),
+        );
+    }
+    let set = settings(home);
+    let urls = |k: &str| -> Vec<String> {
+        set[k]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .filter_map(Value::as_str)
+            .map(str::to_string)
+            .collect()
+    };
+    let (order, off) = (urls("order"), urls("off"));
+    // Routes named in `order` first, in that order; new ones after, as found.
+    out.sort_by_key(|r| {
+        order
+            .iter()
+            .position(|u| r["url"] == u.as_str())
+            .unwrap_or(usize::MAX)
+    });
+    for r in &mut out {
+        r["off"] = off.iter().any(|u| r["url"] == u.as_str()).into();
     }
     out
 }
 
-/// Checks a route someone adds by hand: tunnels and public addresses must be wss.
-pub fn check_manual_route(url: &str) -> Result<&'static str, String> {
-    if !url.starts_with("wss://") {
-        return Err("tunnel and public routes must use wss:// (an encrypted connection)".into());
+/// The routes devices are told about: `route_list` without the turned-off ones.
+pub fn routes(home: &Path, bound: &[SocketAddr]) -> Vec<Value> {
+    route_list(home, bound)
+        .into_iter()
+        .filter(|r| r["off"] != true)
+        .map(|mut r| {
+            if let Value::Object(m) = &mut r {
+                m.remove("off");
+                m.remove("manual");
+            }
+            r
+        })
+        .collect()
+}
+
+/// Turns a route on or off for devices.
+pub fn set_route_off(home: &Path, url: &str, off: bool) -> io::Result<()> {
+    let mut list: Vec<Value> = settings(home)["off"]
+        .as_array()
+        .cloned()
+        .unwrap_or_default();
+    list.retain(|u| u != url);
+    if off {
+        list.push(url.into());
     }
-    let host = url["wss://".len()..].split(['/', ':']).next().unwrap_or("");
+    set_setting(home, "off", Value::Array(list))
+}
+
+fn private_ip(host: &str) -> bool {
+    match host.parse::<IpAddr>() {
+        Ok(IpAddr::V4(v4)) => {
+            v4.is_private() || (v4.octets()[0] == 100 && (64..128).contains(&v4.octets()[1]))
+        }
+        _ => host.ends_with(".ts.net") || host.ends_with(".local"),
+    }
+}
+
+/// Checks a route someone adds by hand: a private-network address may be `ws://`; tunnels
+/// and public addresses must be `wss://`.
+pub fn check_manual_route(url: &str) -> Result<&'static str, String> {
+    let (secure, rest) = match url.split_once("://") {
+        Some(("wss", r)) => (true, r),
+        Some(("ws", r)) => (false, r),
+        _ => return Err("a route is a ws:// or wss:// address".into()),
+    };
+    let host = rest.split(['/', ':']).next().unwrap_or("");
     if host.is_empty() {
         return Err("the route has no host name".into());
+    }
+    if private_ip(host) {
+        return Ok("private");
+    }
+    if !secure {
+        return Err("tunnel and public routes must use wss:// (an encrypted connection)".into());
     }
     Ok(if host.parse::<IpAddr>().is_ok() {
         "public"
@@ -240,14 +370,19 @@ pub fn check_manual_route(url: &str) -> Result<&'static str, String> {
 
 pub fn add_route(home: &Path, url: &str, public: bool) -> Result<Value, String> {
     let guessed = check_manual_route(url)?;
-    let kind = if public { "public" } else { guessed };
+    let kind = if public && guessed != "private" {
+        "public"
+    } else {
+        guessed
+    };
     let path = home.join("routes.json");
     let mut list = match read_json(&path) {
         Value::Array(a) => a,
         _ => vec![],
     };
     list.retain(|r| r["url"] != url);
-    let route = json!({"type": kind, "url": url, "label": null});
+    let label = (kind == "private" && url.contains("://100.")).then_some("Tailscale");
+    let route = json!({"type": kind, "url": url, "label": label});
     list.push(route.clone());
     write_private(&path, &Value::Array(list).to_string()).map_err(|e| e.to_string())?;
     Ok(route)
@@ -481,6 +616,13 @@ mod tests {
                 .iter()
                 .any(|r| r["url"] == "wss://oarlo.example.com" && r["type"] == "tunnel")
         );
+        assert_eq!(
+            check_manual_route("ws://100.82.14.7:7600").unwrap(),
+            "private"
+        );
+        set_route_off(dir.path(), "wss://oarlo.example.com", true).unwrap();
+        assert!(routes(dir.path(), &[]).is_empty());
+        assert_eq!(route_list(dir.path(), &[])[0]["off"], true);
         remove_route(dir.path(), "wss://oarlo.example.com").unwrap();
         assert!(remove_route(dir.path(), "wss://oarlo.example.com").is_err());
     }
