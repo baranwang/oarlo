@@ -1,4 +1,4 @@
-# Desktop app (menu bar / tray)
+# Desktop app (menu bar / tray) — v1 draft, to be redesigned
 
 The desktop app is the bridge's face on the computer: an icon in the menu bar (macOS) or the tray (Windows, Linux)
 and a popover under it. No window, no Dock icon (`LSUIElement`). It answers three questions at a glance (is the
