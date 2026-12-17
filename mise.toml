@@ -1,5 +1,5 @@
 [tools]
-rust = { version = "1.98.1", targets = "aarch64-apple-ios,aarch64-apple-ios-sim,wasm32-unknown-unknown" }
+rust = { version = "1.98.1", components = "clippy", targets = "aarch64-apple-ios,aarch64-apple-ios-sim,wasm32-unknown-unknown" }
 "github:longbridge/nsh" = "0.9.0"
 
 [tasks.bridge]
@@ -11,8 +11,8 @@ description = "Run the desktop menu-bar app"
 run = "nsh run desktop"
 
 [tasks.package-desktop]
-description = "Package the desktop app for macOS (unsigned) into target/package"
-run = "nsh package desktop/App.tsx --target macos --out target/package"
+description = "Package the desktop app for macOS (signed ad hoc) into target/package, with the Icon Composer icon"
+run = ["nsh package desktop/App.tsx --target macos --out target/package", "scripts/app-icon.sh target/package/Oarlo.app"]
 
 [tasks.app]
 description = "Run the phone app on the iOS simulator"

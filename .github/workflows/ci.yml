@@ -1,0 +1,25 @@
+# Tests on every pull request and push to main: the token check, the bridge, both apps (headless).
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v5
+      - run: node scripts/check-tokens.mjs
+      - run: cargo test --workspace
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+      - run: nsh test .
+        working-directory: app
+      - run: nsh test .
+        working-directory: desktop

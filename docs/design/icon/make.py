@@ -13,8 +13,12 @@ def c(h,a=1):h=h.lstrip('#');r,g,b=(int(h[i:i+2],16)/255 for i in (0,2,4));retur
 CY={'50':'#ECFEFF','100':'#CEFAFE','200':'#A2F4FD','300':'#53EAFD','400':'#00D3F2','500':'#00B8DB','600':'#0092B8','700':'#007595'}
 fill=lambda light,dark:[{"value":{"automatic-gradient":light}},{"appearance":"dark","value":{"automatic-gradient":dark}}]
 layer=lambda name,light,dark:{"name":name,"image-name":f"{name}.svg","glass":True,"fill-specializations":fill(light,dark),"position":{"scale":1,"translation-in-points":[0,0]}}
+# The front pane (the oar) more solid with a firmer shadow, the back one (the ring) glassier.
+group=lambda name,lay,shadow,translucency:{"name":name,"layers":[lay],"shadow":shadow,"translucency":{"enabled":True,"value":translucency},"specular":True}
 icon={"fill-specializations":[{"value":{"automatic-gradient":c(CY['600'])}},{"appearance":"dark","value":{"automatic-gradient":c('#18181B')}}],
- "groups":[{"name":"lo","layers":[layer('l',c('#FFFFFF'),c(CY['300'])),layer('o',c(CY['100']),c(CY['500']))],
-   "shadow":{"kind":"layer-color","opacity":0.5},"translucency":{"enabled":True,"value":0.3},"specular":True}],
+ # One group per letter, front to back: each is its own pane of glass, with its own shadow and
+ # highlight, so the oar stands in front of the ring rather than both lying in one surface.
+ "groups":[group('l',layer('l',c('#FFFFFF'),c(CY['300'])),{"kind":"neutral","opacity":0.6},0.1),
+           group('o',layer('o',c(CY['100']),c(CY['500'])),{"kind":"layer-color","opacity":0.3},0.5)],
  "supported-platforms":{"squares":"shared"}}
 json.dump(icon,open(out+'/icon.json','w'),indent=2);print('ok')

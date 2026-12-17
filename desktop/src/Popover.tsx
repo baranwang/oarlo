@@ -7,11 +7,12 @@ import { t } from "nsh/i18n";
 import { act, mode, onlineDevices, problems, serviceOn, setupDone, setupLeft, start, startError, state } from "./state";
 import { Button, DeviceIcon, HostIcon, Icon, problemText, routeName, Tile, Toggle, steps } from "./ui";
 import { openPairing, openSettings } from "./windows";
+import { checkForUpdates } from "./updates";
 import warn from "../assets/icons/error-warning-fill.svg";
 import more from "../assets/icons/arrow-right-s-line.svg";
 
 /** A menu row: 10 in, 3 above and below, 13/18; the shortcut in the tertiary text. */
-function MenuItem(props: { label: string; shortcut: string; onPress: () => void; testID?: string }) {
+function MenuItem(props: { label: string; shortcut?: string; onPress: () => void; testID?: string }) {
   return (
     <View
       role="menuitem"
@@ -21,7 +22,9 @@ function MenuItem(props: { label: string; shortcut: string; onPress: () => void;
       class="flex-row items-center rounded-sm px-3 py-1 hover:bg-fill-selected active:bg-fill-selected"
     >
       <Text class="flex-1 text-body text-foreground">{props.label}</Text>
-      <Text class="text-body text-text-tertiary">{props.shortcut}</Text>
+      <If when={props.shortcut}>
+        <Text class="text-body text-text-tertiary">{props.shortcut}</Text>
+      </If>
     </View>
   );
 }
@@ -164,6 +167,7 @@ export function Popover() {
 
       <MenuItem label={t("menu.pair")} shortcut="⌘N" onPress={openPairing} testID="menu-pair" />
       <MenuItem label={t("menu.open")} shortcut="⌘," onPress={() => openSettings()} testID="menu-open" />
+      <MenuItem label={t("menu.updates")} onPress={() => void checkForUpdates(true)} testID="menu-updates" />
       <MenuItem label={t("menu.quit")} shortcut="⌘Q" onPress={() => Application.quit()} testID="menu-quit" />
     </View>
   );

@@ -14,7 +14,7 @@
   ],
   "groups": [
     {
-      "name": "lo",
+      "name": "l",
       "layers": [
         {
           "name": "l",
@@ -40,7 +40,21 @@
               0
             ]
           }
-        },
+        }
+      ],
+      "shadow": {
+        "kind": "neutral",
+        "opacity": 0.6
+      },
+      "translucency": {
+        "enabled": true,
+        "value": 0.1
+      },
+      "specular": true
+    },
+    {
+      "name": "o",
+      "layers": [
         {
           "name": "o",
           "image-name": "o.svg",
@@ -69,11 +83,11 @@
       ],
       "shadow": {
         "kind": "layer-color",
-        "opacity": 0.5
+        "opacity": 0.3
       },
       "translucency": {
         "enabled": true,
-        "value": 0.3
+        "value": 0.5
       },
       "specular": true
     }

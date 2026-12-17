@@ -13,6 +13,7 @@ import { loadLanguage, loadMenuBar, Settings, showInMenuBar } from "./src/Settin
 import { onlineDevices, problems, refresh, serviceOn, setupDone, start, state } from "./src/state";
 import { openPairing, openPopover, openSettings, views } from "./src/windows";
 import { loadFonts, problemText } from "./src/ui";
+import { watchForUpdates } from "./src/updates";
 
 views.popover = Popover;
 views.settings = Settings;
@@ -47,6 +48,7 @@ void start().then(() => {
   if (!setupDone()) openSettings("overview");
 });
 setInterval(() => void refresh(), 2000);
+watchForUpdates();
 
 export { openPairing };
 
