@@ -1,7 +1,7 @@
 // Shared pieces of the phone UI, after the Figma "Mobile" components (docs/design/mobile.md §5):
 // ink pill buttons, inset cards on `secondary`, glass buttons for navigation, Kubai identity
 // icons, brand marks for agents and networks, Remix icons for controls. Colors are tokens only.
-import { Image, nativeComponent, platform, signal, Text, token, untracked, View } from "nsh";
+import { AnimatedValue, Image, nativeComponent, platform, signal, Text, token, untracked, View } from "nsh";
 import { Scanner } from "oarlo-app";
 import { createNavStack, NavPage } from "nsh/base";
 import { t } from "nsh/i18n";
@@ -13,6 +13,7 @@ import { hostName } from "./hosts";
 
 import back from "../assets/icons/arrow-left-s-line.svg";
 import chevron from "../assets/icons/arrow-right-s-line.svg";
+import grip from "../assets/icons/menu-line.svg";
 import loader from "../assets/icons/loader-4-line.svg";
 import terminal from "../assets/icons/terminal-box-line.svg";
 import fileEdit from "../assets/icons/file-edit-line.svg";
@@ -344,6 +345,98 @@ export function Section(props: { title?: string; right?: JSX.Element; footer?: s
         <Text class="px-4 text-footnote text-muted-foreground">{props.footer}</Text>
       </If>
     </View>
+  );
+}
+
+/** How long the rows a dragged row passes take to move aside, and it to land (ms). */
+const ASIDE_MS = 200;
+
+/**
+ * iOS's reordering: a row's handle (≡) drags it, the rows it passes move aside, and it lands where
+ * it's let go: `onMove(key, to)`, its new index. VoiceOver moves it with the handle's actions.
+ * The rows are as tall as each other (the dragged one's height is the step).
+ */
+export function ReorderList<T>(props: {
+  items: T[];
+  key: (x: T) => string;
+  label: (x: T) => string;
+  onMove: (key: string, to: number) => void;
+  children: (x: T, handle: JSX.Element, last: boolean) => JSX.Element;
+}) {
+  const offsets = new Map<string, AnimatedValue>();
+  const offset = (k: string) => {
+    let v = offsets.get(k);
+    if (!v) offsets.set(k, (v = new AnimatedValue(0)));
+    return v;
+  };
+  const dragging = signal<string | null>(null);
+  let height = 0;
+  let from = 0;
+  let to = 0;
+  let y0 = 0;
+  const keys = () => props.items.map(props.key);
+  const start = (k: string, y: number) => {
+    from = to = keys().indexOf(k);
+    y0 = y;
+    dragging.set(k);
+  };
+  const move = (k: string, y: number) => {
+    const dy = y - y0;
+    offset(k).set(dy);
+    const next = Math.max(0, Math.min(keys().length - 1, from + Math.round(dy / (height || 1))));
+    if (next === to) return;
+    to = next;
+    keys().forEach((other, i) => {
+      if (i !== from) void offset(other).timing(from < i && i <= to ? -height : to <= i && i < from ? height : 0, { duration: ASIDE_MS });
+    });
+  };
+  const end = async (k: string) => {
+    if (dragging() !== k) return;
+    await offset(k).timing((to - from) * height, { duration: ASIDE_MS });
+    // The new order and the offsets back to 0 land in the same commit.
+    if (to !== from) props.onMove(k, to);
+    for (const v of offsets.values()) v.set(0);
+    dragging.set(null);
+  };
+  const step = (k: string, by: number) => {
+    const j = keys().indexOf(k) + by;
+    if (j >= 0 && j < keys().length) props.onMove(k, j);
+  };
+  const handle = (x: T) => {
+    const k = props.key(x);
+    return (
+      <View
+        testID={`drag-${k}`}
+        accessibilityLabel={t("order.drag", { name: props.label(x) })}
+        accessibilityActions={[{ name: "up", label: t("order.up") }, { name: "down", label: t("order.down") }]}
+        onAccessibilityAction={(e) => step(k, e.actionName === "up" ? -1 : 1)}
+        onStartShouldSetResponder={() => true}
+        onResponderTerminationRequest={() => false}
+        onResponderGrant={(e) => {
+          start(k, e.pageY);
+          return true;
+        }}
+        onResponderMove={(e) => move(k, e.pageY)}
+        onResponderRelease={() => void end(k)}
+        onResponderTerminate={() => void end(k)}
+        class="h-10 w-10 items-center justify-center"
+      >
+        <Icon src={grip} class="h-6 w-6 tint-muted-foreground" />
+      </View>
+    );
+  };
+  return (
+    <Each of={props.items} key={props.key}>
+      {(x, i) => (
+        <View
+          onLayout={(e) => (height = e.bounds.size.height)}
+          class={`bg-secondary ${dragging() === props.key(x()) ? "z-10 shadow-lg" : ""}`}
+          style={{ transform: [{ translateY: offset(props.key(x())) }] }}
+        >
+          {props.children(x(), handle(x()), i() === props.items.length - 1)}
+        </View>
+      )}
+    </Each>
   );
 }
 

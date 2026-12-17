@@ -1055,6 +1055,7 @@ version = "0.1.0"
 dependencies = [
  "block2",
  "dispatch2",
+ "libc",
  "nsh-core",
  "nsh-platform-ios",
  "objc2",

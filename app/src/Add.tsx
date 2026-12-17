@@ -2,17 +2,17 @@
 // errors, and the "Connect to the Tailscale network" sheet. docs/design/mobile.md §2.1, §4.1, §4.6;
 // Figma Mobile "Onboarding" and "连接 · 手机端".
 import { Canvas, Clipboard, colorScheme, Image, nativeComponent, Scroll, signal, Text, View } from "nsh";
-import { AlertDialog, Dialog, Input, Sheet } from "nsh/base";
+import { AlertDialog, Dialog, Input } from "nsh/base";
 import { Scanner } from "oarlo-app";
 import { t } from "nsh/i18n";
 import {
-  type Check, checking, checkRoutes, confirmPairing, device, type PairError, pairing, parseLink, parseManual, reachable,
-  type Route, startPairing, tailscaleSheet, toast,
+  type Check, checking, checkRoutes, confirmPairing, type PairError, pairing, parseLink, parseManual, reachable,
+  type Route, startPairing, toast,
 } from "./hosts";
 import lockupColor from "../assets/logo/lockup-color.svg";
 import lockupDark from "../assets/logo/lockup-dark.svg";
 import check from "../assets/icons/check-line.svg";
-import { Brand, Button, Chevron, HostMark, Icon, Kubai, KubaiTaps, nav, Page, RouteIcon, routeHost, routeTitle, Section, Spinner, tapCounter, steps } from "./ui";
+import { Button, HostMark, Icon, Kubai, nav, Page, RouteIcon, routeHost, routeTitle, Section, Spinner, steps } from "./ui";
 
 /** Opens a pairing link (from the camera, a paste or a tap). */
 export function openLink(text: string): boolean {
@@ -182,7 +182,7 @@ function RouteCheckRow(props: { route: Route; check: Check; last: boolean }) {
     if (c === "ok") return isPrivate() ? `${routeHost(r().url)} · ${t("pair.via_vpn")}` : routeHost(r().url);
     if (c === "checking") return routeHost(r().url);
     if (c === "identity") return t("pair.not_this_host");
-    if (isPrivate()) return pairing()?.away ? t("pair.check_on_return") : t("pair.not_on_tailscale");
+    if (isPrivate()) return t("pair.not_on_private");
     if (r().type === "lan") return t("pair.not_same_network");
     return t("pair.no_answer");
   };
@@ -202,9 +202,7 @@ function RouteCheckRow(props: { route: Route; check: Check; last: boolean }) {
         <Icon src={check} class="h-6 w-6 tint-success" />
       </If>
       <If when={props.check === "fail" || props.check === "identity"}>
-        <If when={isPrivate() && props.check === "fail"} else={<Text class="text-subheadline text-muted-foreground">{t("pair.cant_connect")}</Text>}>
-          <Button small label={t("pair.connect")} onPress={() => tailscaleSheet.set({ host: pairing()?.invite.name || t("pair.this_host") })} testID="connect-tailscale" />
-        </If>
+        <Text class="text-subheadline text-muted-foreground">{t("pair.cant_connect")}</Text>
       </If>
       <If when={!props.last}>
         <View class="absolute bottom-0 left-16 right-0 h-px bg-border" />
@@ -228,7 +226,7 @@ export function Pairing() {
       : none()
         ? t("pair.need_one")
         : p().invite.routes.some((r) => r.type === "private" && p().checks[r.url] === "fail")
-          ? t("pair.tailscale_later")
+          ? t("pair.private_later")
           : undefined;
   return (
     <View testID="pairing" class="flex-1 bg-background" style={{ paddingTop: "env(safe-area-inset-top)", paddingBottom: "env(safe-area-inset-bottom)" }}>
@@ -328,66 +326,5 @@ export function AddHost() {
         </If>
       </Scroll>
     </Page>
-  );
-}
-
-/** A choice in the Tailscale sheet: an icon, a title, what it means, a chevron. */
-function Choice(props: { icon: any; title: string; detail: string; onPress: () => void; testID: string }) {
-  const { taps, tapped } = tapCounter();
-  return (
-    <View role="button" testID={props.testID} accessibilityLabel={props.title} onPress={tapped(() => props.onPress())} class="flex-row items-center gap-3 rounded-3xl bg-secondary px-4 py-4 active:opacity-70">
-      <KubaiTaps.Provider value={taps}>{props.icon}</KubaiTaps.Provider>
-      <View class="flex-1 ">
-        <Text class="text-body text-foreground">{props.title}</Text>
-        <Text class="text-footnote text-muted-foreground">{props.detail}</Text>
-      </View>
-      <Chevron />
-    </View>
-  );
-}
-
-/**
- * "Connect to the Tailscale network": the same sheet from the confirm page, the home banner
- * and a host's Tailscale route. Oarlo doesn't care which tool connects the phone, only that
- * the route answers; coming back to the app checks again.
- */
-export function TailscaleSheet() {
-  const step = signal<"choose" | "signin">("choose");
-  const close = () => {
-    tailscaleSheet.set(null);
-    step.set("choose");
-  };
-  const useTool = () => {
-    pairing.update((p) => (p ? { ...p, away: true } : p));
-    close();
-  };
-  const signIn = () =>
-    // Not built yet: Oarlo's own Tailscale node (an embedded tsnet) — see the PR's open items.
-    void AlertDialog.show({ title: t("ts.signin_unavailable_title"), description: t("ts.signin_unavailable"), actions: [{ id: "ok", label: t("common.ok"), role: "cancel" }] });
-  return (
-    <Sheet open={!!tailscaleSheet()} side="bottom" grabber onOpenChange={({ open }) => !open && close()} popupClass="rounded-t-4xl bg-background">
-      <View testID="tailscale-sheet" class="gap-3 px-5 pb-8 pt-4" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
-        <If when={step() === "choose"}>
-          <Text class="text-center text-title-3 font-semibold text-foreground">{t("ts.title")}</Text>
-          <Text class="pb-2 text-center text-footnote text-muted-foreground">{t("ts.why", { host: tailscaleSheet()?.host ?? "" })}</Text>
-          <Choice icon={<Kubai name="shield" />} title={t("ts.use_tool")} detail={t("ts.use_tool_detail")} onPress={useTool} testID="ts-use-tool" />
-          <Choice icon={<Brand name="tailscale" />} title={t("ts.signin")} detail={t("ts.signin_detail")} onPress={() => step.set("signin")} testID="ts-signin" />
-          <Button label={t("ts.later")} plain onPress={close} testID="ts-later" />
-        </If>
-        <If when={step() === "signin"}>
-          <View class="items-center pb-2">
-            <Brand name="tailscale" size={steps(16)} />
-          </View>
-          <Text class="text-center text-title-2 font-semibold text-foreground">{t("ts.signin")}</Text>
-          <View class="gap-2 pb-2">
-            <Text class="text-subheadline text-foreground">• {t("ts.signin_point1", { device: device()?.name ?? "" })}</Text>
-            <Text class="text-subheadline text-foreground">• {t("ts.signin_point2")}</Text>
-            <Text class="text-subheadline text-foreground">• {t("ts.signin_point3")}</Text>
-          </View>
-          <Button label={t("ts.signin_button")} primary onPress={signIn} testID="ts-signin-button" />
-          <Button label={t("pair.cancel")} plain onPress={() => step.set("choose")} />
-        </If>
-      </View>
-    </Sheet>
   );
 }

@@ -2,7 +2,7 @@
 // docs/design/mobile.md §2.1, §4.2; Figma Mobile "Home" and "连接 / 首页 · 在外面连不上主机".
 import { Scroll, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
-import { allRequests, answer, type Host, type HostRequest, hostName, hosts, links, retryAll, type Session, sessions, tailscaleSheet } from "./hosts";
+import { allRequests, answer, type Host, type HostRequest, hostName, hosts, links, retryAll, type Session, sessions } from "./hosts";
 import macbook from "../assets/icons/macbook-line.svg";
 import { AgentMark, ago, Button, Chevron, CountBadge, describe, Icon, Kubai, linkText, nav, Page, permissionTitle, shortPath, Spinner, StatusDot, statusText, steps } from "./ui";
 
@@ -122,9 +122,6 @@ function HostGroup(props: { h: Host; single: boolean; away: boolean }) {
           <View testID={`away-${props.h.id}`} class="mx-5 mb-1 gap-1 rounded-3xl bg-secondary p-4">
             <Text class="text-body text-foreground">{t("home.away_title", { name: hostName(props.h) })}</Text>
             <Text class="text-footnote text-muted-foreground">{t("home.away_body")}</Text>
-            <View class="items-end pt-2">
-              <Button small label={t("pair.connect")} onPress={() => tailscaleSheet.set({ host: hostName(props.h) })} testID="away-connect" />
-            </View>
           </View>
         </If>
         <Each of={list()} key={(s) => s.session_id}>

@@ -84,10 +84,14 @@ async function save() {
   await Storage.setItem("hosts", JSON.stringify(hosts()));
 }
 
-export async function load(defaultName: string) {
+/** `oldDefault`: the placeholder earlier versions named every phone, swapped for `defaultName`. */
+export async function load(defaultName: string, oldDefault: string) {
   const d = await Storage.getItem("device");
-  if (d) device.set(JSON.parse(d));
-  else {
+  if (d) {
+    const saved = JSON.parse(d);
+    device.set(saved.name === oldDefault ? { ...saved, name: defaultName } : saved);
+    if (saved.name === oldDefault && defaultName !== oldDefault) await Storage.setItem("device", JSON.stringify(device()));
+  } else {
     device.set({ id: hex(16), name: defaultName });
     await Storage.setItem("device", JSON.stringify(device()));
   }
@@ -111,32 +115,26 @@ function updateHost(id: string, f: (h: Host) => Host) {
 
 export const renameHost = (id: string, alias: string) => updateHost(id, (h) => ({ ...h, alias: alias.trim() || undefined }));
 
-export function moveHost(id: string, by: number) {
-  const all = [...hosts()];
-  const i = all.findIndex((h) => h.id === id);
-  const j = i + by;
-  if (i < 0 || j < 0 || j >= all.length) return;
-  [all[i], all[j]] = [all[j], all[i]];
-  hosts.set(all);
+/** `xs` with the item at `i` taken out and put back at `j`. */
+function moved<T>(xs: T[], i: number, j: number): T[] {
+  const out = [...xs];
+  out.splice(j, 0, ...out.splice(i, 1));
+  return out;
+}
+
+/** Puts a host at index `to` of the list. */
+export function moveHost(id: string, to: number) {
+  const i = hosts().findIndex((h) => h.id === id);
+  if (i < 0 || to < 0 || to >= hosts().length) return;
+  hosts.set(moved(hosts(), i, to));
   void save();
 }
 
-/** A route's kind, by what the phone needs to reach the host: the same network, the same network tool, or nothing. */
-export type RouteKind = "lan" | "private" | "public";
-export const ROUTE_KINDS: RouteKind[] = ["lan", "private", "public"];
-export const routeKind = (r: Pick<Route, "type">): RouteKind => (r.type === "lan" ? "lan" : r.type === "private" ? "private" : "public");
-
-/** Moves a route past its neighbor of the same kind: kinds are tried in a fixed order (usable). */
-export function moveRoute(id: string, url: string, by: number) {
+/** Puts a route at index `to` of the host's routes: the phone tries them in this order (usable). */
+export function moveRoute(id: string, url: string, to: number) {
   updateHost(id, (h) => {
-    const r = h.routes.find((x) => x.url === url);
-    if (!r) return h;
-    const same = h.routes.filter((x) => routeKind(x) === routeKind(r));
-    const i = same.indexOf(r);
-    const j = i + by;
-    if (j < 0 || j >= same.length) return h;
-    [same[i], same[j]] = [same[j], same[i]];
-    return { ...h, routes: ROUTE_KINDS.flatMap((k) => (k === routeKind(r) ? same : h.routes.filter((x) => routeKind(x) === k))) };
+    const i = h.routes.findIndex((x) => x.url === url);
+    return i < 0 || to < 0 || to >= h.routes.length ? h : { ...h, routes: moved(h.routes, i, to) };
   });
 }
 
@@ -194,7 +192,7 @@ function stopHost(id: string) {
 }
 
 /** The routes to try, nearest kind first (the local network, private networks, public addresses), in the user's order within a kind. */
-const usable = (h: Host) => ROUTE_KINDS.flatMap((k) => h.routes.filter((r) => !r.off && routeKind(r) === k));
+const usable = (h: Host) => h.routes.filter((r) => !r.off);
 
 /** Tries each route in turn, keeping the first that authenticates; retries later if none does. */
 export async function connectHost(id: string) {
@@ -460,8 +458,6 @@ export const pairing = signal<{
   stage: "confirm" | "connecting" | "error";
   checks: Record<string, Check>;
   error?: PairError;
-  /** The user left to turn on Tailscale or Surge: check again when the app comes back. */
-  away?: boolean;
 } | null>(null);
 
 /** Starts adding a host; a host already paired only gets its routes updated. Returns its name when it was. */
@@ -512,7 +508,7 @@ export async function checkRoutes() {
   const p = pairing();
   if (!p) return;
   const all = Object.fromEntries(p.invite.routes.map((r) => [r.url, "checking" as Check]));
-  pairing.set({ ...p, stage: "confirm", checks: all, away: false, error: undefined });
+  pairing.set({ ...p, stage: "confirm", checks: all, error: undefined });
   await Promise.all(
     p.invite.routes.map(async (r) => {
       const res = await probe(r.url, p.invite.id);
@@ -586,11 +582,8 @@ function pairOver(url: string, invite: Invite): Promise<{ token: string; host: H
   });
 }
 
-/** Back in the app after turning on Tailscale or Surge: check the routes again. */
+/** Back in the app (after turning on Tailscale, Surge or another VPN, say): check the routes again. */
 export function resumed() {
-  if (pairing()?.away) void checkRoutes();
+  if (pairing()?.stage === "confirm") void checkRoutes();
   retryAll();
 }
-
-/** The Tailscale sheet ("连上 Tailscale 网络"): open for a host name, or for the pairing in progress. */
-export const tailscaleSheet = signal<{ host: string } | null>(null);

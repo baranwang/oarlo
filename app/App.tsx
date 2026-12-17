@@ -2,7 +2,8 @@ import { effect, lifecycle, mount, Text, UrlScheme, View } from "nsh";
 import { NavStack } from "nsh/base";
 import { t } from "nsh/i18n";
 import { Window } from "nsh/desktop";
-import { AddHost, openLink, Pairing, TailscaleSheet, Welcome } from "./src/Add";
+import { Device } from "oarlo-app";
+import { AddHost, openLink, Pairing, Welcome } from "./src/Add";
 import { Chat } from "./src/Chat";
 import { Home } from "./src/Home";
 import { HostDetail, Hosts, RouteDetail } from "./src/HostPages";
@@ -11,7 +12,15 @@ import { describe, Kubai, nav, permissionTitle, requestIcon, steps } from "./src
 
 // `oarlo pair` shows a QR code of an `oarlo://pair?...` link; the camera opens it here.
 UrlScheme.on("open", ({ url }) => void openLink(url));
-void load(t("device.default"));
+// The phone's name on the hosts: the system's, else a placeholder (the desktop preview, tests).
+async function systemName() {
+  try {
+    return await Device.name();
+  } catch {
+    return "";
+  }
+}
+void systemName().then((name) => load(name || t("device.default"), t("device.default")));
 
 // Back from turning on Tailscale or Surge (or any trip away): check the routes again.
 let wasAway = false;
@@ -93,7 +102,6 @@ function App() {
           <Pairing />
         </If>
       </If>
-      <TailscaleSheet />
       <If when={banner()}>
         <Banner />
       </If>

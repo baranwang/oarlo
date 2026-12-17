@@ -18,6 +18,10 @@ block2 = "0.6.1"
 dispatch2 = "0.3.1"
 objc2-foundation = { version = "0.3.2", features = ["NSArray", "NSString", "NSObject", "NSGeometry"] }
 objc2-core-foundation = { version = "0.3.2", features = ["CFCGTypes"] }
-objc2-ui-kit = { version = "0.3.2", features = ["UIView", "UIResponder", "UIControl", "UIButton", "UIButtonConfiguration", "UIColor", "UIInterface"] }
+objc2-ui-kit = { version = "0.3.2", features = ["UIView", "UIResponder", "UIControl", "UIButton", "UIButtonConfiguration", "UIColor", "UIInterface", "UIDevice"] }
 objc2-quartz-core = { version = "0.3.2", features = ["CALayer"] }
 objc2-av-foundation = { version = "0.3.2", features = ["AVCaptureSession", "AVCaptureDevice", "AVCaptureInput", "AVCaptureOutputBase", "AVCaptureMetadataOutput", "AVMetadataObject", "AVCaptureVideoPreviewLayer", "AVMediaFormat", "AVAnimation", "block2", "dispatch2", "objc2-quartz-core", "objc2-core-foundation"] }
+
+# Android: the model, for the phone's default name (src/lib.rs).
+[target.'cfg(target_os = "android")'.dependencies]
+libc = "0.2"

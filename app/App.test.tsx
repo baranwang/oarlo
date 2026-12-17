@@ -62,14 +62,9 @@ test("a link to a host that can't be reached shows why, and offers to check agai
   await app.waitFor("role:button[Check again]", { timeout: 15000 });
   expect(app.shows("text:Not on the same network")).toBe(true);
   expect(app.shows("text:At least one route must connect before you can pair.")).toBe(true);
-  // The Tailscale route offers the sheet instead of "Can't connect".
-  await app.press("id:connect-tailscale");
-  await app.waitFor("text:Connect to the Tailscale network");
-  await app.press("id:ts-signin");
-  await app.press("id:ts-signin-button");
-  expect(app.dialogs().at(-1)).toMatchObject({ title: "Not available yet" });
-  await app.press("role:button[Cancel] >> nth=0");
-  await app.press("id:ts-later");
+  // The private route says how to fix it, with no sign-in of Oarlo's own.
+  expect(app.shows("text:Not on this network yet. Checks again when you're back")).toBe(true);
+  expect(app.shows("id:connect-tailscale")).toBe(false);
   await app.press("id:cancel-pair");
   await app.waitFor("id:welcome");
   expect(app.storage().hosts).toBe(undefined);
@@ -88,4 +83,37 @@ test("speaks Chinese", async () => {
   const app = await open("./App.tsx", { locale: "zh-Hans-CN" });
   await app.waitFor("text:在手机上和主机里的 Claude Code、Codex 对话。");
   expect(app.shows("text:扫描二维码")).toBe(true);
+});
+
+test("hosts and routes are reordered by dragging their handles", async () => {
+  const host = (id: string, name: string) => ({
+    id, name, kind: "mac", token: "t", paired_at: 1765900000,
+    routes: [
+      { type: "lan", url: `ws://192.168.0.1:9/${id}` },
+      { type: "lan", url: `ws://192.168.0.2:9/${id}` },
+      { type: "private", url: `ws://100.64.0.9:9/${id}` },
+    ],
+  });
+  const app = await open("./App.tsx", {
+    locale: "en-US",
+    storage: { hosts: JSON.stringify([host("a", "A"), host("b", "B"), host("c", "C")]), device: JSON.stringify({ id: "d", name: "iPhone" }) },
+  });
+  const order = () => (JSON.parse(app.storage().hosts) as { id: string; routes: { url: string }[] }[]);
+  await app.press("id:hosts >> nth=0");
+  await app.waitFor("id:hosts-page");
+  await app.press("id:edit-order >> nth=0");
+  // About one row down: past B, not past C.
+  await app.drag("id:drag-a", { y: 70 });
+  await app.wait(500);
+  expect(order().map((h) => h.id)).toEqual(["b", "a", "c"]);
+
+  await app.press("id:edit-order >> nth=0");
+  await app.press("id:host-a");
+  await app.press("id:edit-routes");
+  await app.waitFor("id:route-order");
+  // The private route up past both local ones: one order across kinds, tried top down.
+  await app.drag("id:drag-ws://100.64.0.9:9/a", { y: -200 });
+  await app.wait(500);
+  expect(order()[1].routes.map((r) => r.url)).toEqual(["ws://100.64.0.9:9/a", "ws://192.168.0.1:9/a", "ws://192.168.0.2:9/a"]);
+  await app.press("id:route-order-done");
 });
