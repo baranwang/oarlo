@@ -10,7 +10,7 @@ import { setLocale, t } from "nsh/i18n";
 import { act, finishSetup, problems, request, serviceOn, setupDone, state, type Device } from "./state";
 import {
   AgentTile, Brand, Button, Chevron, Dot, DeviceIcon, deviceLine, day, FormRow, Group, GroupHeader, HostIcon, Icon, isTablet,
-  Kubai, Link, ListRow, MONO, PageHeader, Popup, ProblemRow, SheetWindow, problemText, routeAddress, routeName, routeTitle, Tile, Toggle,
+  Kubai, Link, ListRow, MONO, PageHeader, Popup, ProblemRow, SheetDim, SheetWindow, problemText, routeAddress, routeName, routeTitle, Tile, Toggle,
 } from "./ui";
 import { page, pairingSheet, type PageName } from "./windows";
 import { PairPanel } from "./PairPanel";
@@ -845,6 +845,7 @@ export function Settings() {
           <General />
         </If>
       </View>
+      <SheetDim />
       <SheetWindow id="pair-sheet" open={pairingSheet()} onClose={() => pairingSheet.set(false)} width={360}>
         {() => <PairPanel onDone={() => pairingSheet.set(false)} />}
       </SheetWindow>

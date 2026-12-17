@@ -1,7 +1,7 @@
 // The desktop app's atoms, measured from the Figma "Desktop" components (file uOnvvjM944eMYlXYfHd0Nh,
 // page 141:5, section Components 146:25): sizes, paddings, type and tokens as the design sets them.
 // macOS 27 controls (push buttons, switches, pop-up buttons) are drawn to the library's sizes.
-import { Image, registerFont, signal, Text, untracked, View } from "nsh";
+import { cleanup, colorScheme, effect, Image, pixelRatio, registerFont, signal, Text, untracked, View } from "nsh";
 import type { Point, PressEvent } from "nsh";
 import { Menu, Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
@@ -119,15 +119,21 @@ export function Popup(props: { value: string; items: { value: string; title: str
 export const below = (e: PressEvent, height = 24): Point => ({ x: e.pagePosition.x - e.position.x, y: e.pagePosition.y - e.position.y + height + 4 });
 
 /**
- * A sheet of the settings window: a window of its own, owned by it and modal (the settings
- * window takes no input while it is open, and it closes with it), borderless with the system's
- * shadow, centered at the top of the settings window under its toolbar, as macOS places sheets.
+ * A sheet of the settings window, as macOS 26 draws them (Finder's "Go to Folder"): a window of its
+ * own, owned by it and modal (the settings window takes no input while it is open, closes it,
+ * and moves it), borderless with the system's shadow and large corners, centered across the
+ * settings window a fifth of the way down, the settings window dimmed behind it (SheetDim).
  */
 export function SheetWindow(props: { id: string; open: boolean; onClose: () => void; width: number; children: () => JSX.Element }) {
   const at = (): Point | "parentCenter" => {
     const b = Window.get("settings")?.state()?.bounds;
-    return b ? { x: Math.round(b.origin.x + (b.size.width - props.width) / 2), y: Math.round(b.origin.y + 52) } : "parentCenter";
+    return b ? { x: Math.round(b.origin.x + (b.size.width - props.width) / 2), y: Math.round(b.origin.y + b.size.height * 0.2) } : "parentCenter";
   };
+  effect(() => {
+    if (!props.open) return;
+    sheets.set(untracked(sheets) + 1);
+    cleanup(() => sheets.set(untracked(sheets) - 1));
+  });
   return (
     <Window
       id={props.id}
@@ -151,6 +157,14 @@ export function SheetWindow(props: { id: string; open: boolean; onClose: () => v
     </Window>
   );
 }
+
+const sheets = signal(0);
+/** The settings window dimmed while one of its sheets is open: put last in its root. */
+export const SheetDim = () => (
+  <If when={sheets() > 0}>
+    <View style={{ position: "absolute", left: 0, top: 0, right: 0, bottom: 0, backgroundColor: colorScheme() === "dark" ? "rgba(0,0,0,0.4)" : "rgba(0,0,0,0.18)" }} />
+  </If>
+);
 
 /** A small radio button (16). */
 export const Radio = (props: { on: boolean }) => (
@@ -284,7 +298,7 @@ export function ListRow(props: {
 /** A grouped-form row: label (and description), one trailing control; 14 in, 9 above and below. */
 export function FormRow(props: { label: string; description?: string; right?: JSX.Element; last?: boolean; testID?: string }) {
   return (
-    <View testID={props.testID} class="flex-row items-center gap-3 px-3.5 py-[9px]">
+    <View testID={props.testID} class="min-h-11 flex-row items-center gap-3 px-3.5 py-2.5">
       <View class="flex-1 gap-0.5">
         <Text class="text-[13px] leading-[18px] text-foreground">{props.label}</Text>
         <If when={props.description}>
@@ -315,7 +329,7 @@ export function ProblemRow(props: { text: string; action?: string; onAction?: ()
 /** A sheet over the window (Tailscale, routes, tunnel): 420 wide, 24×20 padding, 14 radius. */
 export function Sheet(props: { title: string; intro?: string; children: JSX.Element; footer: JSX.Element; testID?: string }) {
   return (
-    <View testID={props.testID} class="w-[420px] gap-3.5 rounded-[14px] border border-hairline bg-surface px-6 py-5">
+    <View testID={props.testID} class="w-[420px] gap-3.5 rounded-[18px] border-hairline bg-surface px-6 py-5" style={{ borderWidth: 1 / pixelRatio() }}>
       <Text class="text-[13px] font-semibold text-foreground">{props.title}</Text>
       <If when={props.intro}>
         <Text class="-mt-1.5 text-[11px] text-text-secondary">{props.intro}</Text>

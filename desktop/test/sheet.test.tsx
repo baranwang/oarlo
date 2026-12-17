@@ -15,4 +15,5 @@ test("sheets are windows of their own, placed on the settings window", async () 
   console.log("settings", JSON.stringify(s?.bounds), "sheet", JSON.stringify(r?.bounds));
   await app.screenshot("/tmp/oarlo-shots2/sheet-parent.png");
   await app.window("route-sheet").screenshot("/tmp/oarlo-shots2/sheet.png");
+  await app.window("route-sheet").pressClose().catch(() => {});
 });

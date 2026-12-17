@@ -1,7 +1,7 @@
 // The pairing panel. docs/design/desktop.md §5.7; Figma Desktop "Pairing Panel" (151:277):
 // 360 wide, 22 / 24 / 16 padding, 14 radius; a 168 QR block (always ink on paper), the 6-digit
 // code in JetBrains Mono 28/34, its expiry, the link and Copy, the routes the code carries.
-import { cleanup, Clipboard, effect, signal, Text, View } from "nsh";
+import { cleanup, Clipboard, effect, pixelRatio, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { pairingOpen, refresh, state } from "./state";
 import { Button, Icon, MONO, MONO_MEDIUM, routeTitle, Spinner } from "./ui";
@@ -71,7 +71,8 @@ export function PairPanel(props: { onDone: () => void; embedded?: boolean }) {
   return (
     <View
       testID="pair-panel"
-      class={`w-[360px] items-center rounded-[14px] bg-surface px-6 pb-4 pt-[22px] ${props.embedded ? "" : "border border-hairline"}`}
+      style={props.embedded ? undefined : { borderWidth: 1 / pixelRatio() }}
+      class={`w-[360px] items-center rounded-[18px] bg-surface px-6 pb-4 pt-[22px] ${props.embedded ? "" : "border-hairline"}`}
     >
       <Text class="text-[15px] leading-5 font-semibold text-foreground">{t("pair.title")}</Text>
       <View class="h-1" />
