@@ -125,7 +125,7 @@ export type BrandName = keyof typeof BRAND;
 const pick = (pair: readonly [any, any]) => (colorScheme() === "dark" ? pair[1] : pair[0]);
 
 /**
- * A Kubai identity icon (its frame size: 28 in a 24 tile, 4 larger as the design places it). `hover` plays its motion (kubai-motion.tsx).
+ * A Kubai identity icon (its frame size: 28 in a 24 tile, 4 larger as the design places it). `hover` (desktop) or a tap on the control round it (KubaiTaps, phone) plays its motion.
  */
 export function Kubai(props: { name: KubaiName; size?: number; hover?: boolean }) {
   const s = () => props.size ?? 28;
