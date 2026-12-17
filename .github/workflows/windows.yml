@@ -1,0 +1,48 @@
+# The Windows host: the bridge's tests, Claude's hook command under Git Bash reaching the
+# daemon, and the desktop app packaged as a .zip (an artifact; releases are build.yml's).
+name: Windows
+
+on:
+  pull_request:
+    paths: [bridge/**, desktop/**, claude-plugin/**, Cargo.*, mise.toml, .github/workflows/windows.yml]
+  push:
+    branches: [main]
+    paths: [bridge/**, desktop/**, claude-plugin/**, Cargo.*, mise.toml, .github/workflows/windows.yml]
+  workflow_dispatch:
+
+concurrency:
+  group: windows-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      - run: cargo test --workspace
+      - run: cargo build --release -p oarlo
+      - name: Claude's hook command reaches the daemon
+        run: |
+          oarlo=target/release/oarlo.exe
+          mkdir -p ~/.oarlo/bin && cp $oarlo ~/.oarlo/bin/
+          OARLO_LISTEN= OARLO_CODEX_SOCKET=off $oarlo daemon &
+          for _ in $(seq 50); do $oarlo status >/dev/null 2>&1 && break; sleep 0.2; done
+          cmd=$(python -c "import json; print(json.load(open('claude-plugin/hooks/hooks.json'))['hooks']['SessionStart'][0]['hooks'][0]['command'])")
+          # As Claude Code runs it: Git Bash, with HOME set and, as from a plain Windows parent, without.
+          echo '{"session_id":"ci-home","hook_event_name":"SessionStart","cwd":".","transcript_path":"none"}' | bash -c "$cmd"
+          echo '{"session_id":"ci-nohome","hook_event_name":"SessionStart","cwd":".","transcript_path":"none"}' | env -u HOME bash -c "$cmd"
+          $oarlo sessions | tee sessions.json
+          grep -q ci-home sessions.json && grep -q ci-nohome sessions.json
+          kill %1
+      - name: Package
+        run: |
+          nsh package desktop --target windows -o "$RUNNER_TEMP/out"
+          find "$RUNNER_TEMP/out" -maxdepth 2
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Oarlo-windows-x86_64
+          path: ${{ runner.temp }}/out/*.zip
