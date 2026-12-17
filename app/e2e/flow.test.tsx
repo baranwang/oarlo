@@ -12,7 +12,32 @@ test("the phone flow against two live hosts", async () => {
 
   // Host A from its link (the QR code's content): confirm, then home.
   await app.waitFor("id:welcome");
-  await app.openWithUrl(c.url);
+  // A real platform can't hand the app a link: type A's address and code, from the link, instead.
+  const real = (await app.screenshot().catch(() => new Uint8Array())).length > 100;
+  if (real) {
+    const q = new URL(c.url.replace(/^oarlo:/, "https:")).searchParams;
+    await app.press("id:manual");
+    await app.type("id:address", (q.get("r") ?? "").replace(/^wss?:\/\//, ""));
+    await app.type("id:code", q.get("c") ?? "");
+    await app.press("id:continue");
+  } else await app.openWithUrl(c.url);
+  // On a real platform (its own language): pair, open the chat, and look at the composer at rest
+  // and focused; the rest of the flow runs headless.
+  if (real) {
+    await app.waitFor("id:confirm-pair");
+    await app.press("id:confirm-pair");
+    await app.press("text:Fix the login bug", { timeout: 15000 } as any).catch(async () => {
+      await app.waitFor("text:Fix the login bug", { timeout: 15000 });
+      await app.press("text:Fix the login bug");
+    });
+    await app.waitFor("text:Why does login fail?", { timeout: 10000 });
+    await app.wait(800);
+    await app.screenshot("/tmp/kubai-work/ios/composer-rest.png");
+    await app.type("id:composer", "能帮我看看这个错误吗");
+    await app.wait(1200);
+    await app.screenshot("/tmp/kubai-work/ios/composer-focused.png");
+    return;
+  }
   await app.waitFor('text:Pair with "Host A"?');
   await app.waitFor("role:button[Pair]");
   await app.press("id:confirm-pair");
@@ -66,7 +91,7 @@ test("the phone flow against two live hosts", async () => {
   expect(app.shows("text:Couldn't stop the agent")).toBe(false);
 
   // The host pages: B's details and routes, then removing B.
-  await app.press("id:back >> nth=0");
+  await app.back();
   await app.press("id:hosts");
   await app.waitFor("text:/Online · Local network/");
   await app.press(`id:host-${ids[1]}`);

@@ -214,8 +214,9 @@ export function Page(props: { title: string; subtitle?: string; actions?: Header
       title={props.title}
       headerLargeTitle={props.large}
       headerTitle={props.subtitle ? titles() : undefined}
-      header={header}
-      headerRight={props.actions?.length ? buttons() : undefined}
+      // One set of controls: the system header's on phones, the drawn header elsewhere.
+      header={MOBILE ? undefined : header}
+      headerRight={MOBILE && props.actions?.length ? buttons() : undefined}
       ios={{
         headerRightItems: (props.actions ?? []).map((a): HeaderItem =>
           a.system ? { key: a.key, systemItem: a.system, label: a.label, onPress: a.onPress } : a.symbol ? { key: a.key, symbol: a.symbol, label: a.label, onPress: a.onPress } : { key: a.key, label: a.label, onPress: a.onPress },
@@ -230,6 +231,8 @@ export function Page(props: { title: string; subtitle?: string; actions?: Header
 
 /** iOS draws the system's glass (glassEffect); Android and the web take Material 3's filled containers instead. */
 export const IOS = platform.os === "ios";
+/** Phones show the system header (NavPage's title and slots); the web build draws its own. */
+const MOBILE = platform.os === "ios" || platform.os === "android";
 
 /** Whether this host draws the system's buttons (app/ext/oarlo-app: UIKit's, on iOS 26's glass). */
 const NATIVE = (() => {

@@ -80,7 +80,8 @@ sleep 0.3
 # A link for host A (as its QR code carries) and a code for host B (typed by hand).
 code_of() { python3 -I -c "import json,socket,sys; s=socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.sendall(b'{\"op\":\"pair_code\"}\\n'); print(json.loads(s.makefile().readline())[sys.argv[2]])" "$1/bridge.sock" "$2"; }
 printf '{ "url": "%s", "b": { "address": "127.0.0.1:%s", "code": "%s" } }\n' "$(code_of "$OARLO_HOME" link)" "$PORT_B" "$(code_of "$HOME_B" code)" > "$CONFIG"
-(cd "$ROOT/app" && nsh test e2e/flow.test.tsx)
+# E2E_TARGET=ios runs the flow in the simulator instead of headless (and saves screenshots of the chat).
+(cd "$ROOT/app" && nsh test e2e/flow.test.tsx ${E2E_TARGET:+--target "$E2E_TARGET"})
 
 check() { python3 -I -c "import json,sys; d=json.load(open('$OARLO_HOME/$1'))['hookSpecificOutput']['decision']; assert $2, d; print('ok', '$1')"; }
 check out-permission 'd["behavior"]=="allow"'

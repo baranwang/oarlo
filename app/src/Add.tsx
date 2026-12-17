@@ -1,7 +1,7 @@
 // Adding a host: the first-run welcome, the "Add host" page, the pairing checklist and its
 // errors, and the "Connect to the Tailscale network" sheet. docs/design/mobile.md §2.1, §4.1, §4.6;
 // Figma Mobile "Onboarding" and "连接 · 手机端".
-import { Clipboard, Image, nativeComponent, Scroll, signal, Text, View } from "nsh";
+import { Clipboard, colorScheme, Image, nativeComponent, Scroll, signal, Text, View } from "nsh";
 import { AlertDialog, Dialog, Input, Sheet } from "nsh/base";
 import { Scanner } from "oarlo-app";
 import { t } from "nsh/i18n";
@@ -9,7 +9,8 @@ import {
   type Check, checking, checkRoutes, confirmPairing, device, type PairError, pairing, parseLink, parseManual, reachable,
   type Route, startPairing, tailscaleSheet, toast,
 } from "./hosts";
-import appIcon from "../assets/logo/appicon-static.svg";
+import lockupColor from "../assets/logo/lockup-color.svg";
+import lockupDark from "../assets/logo/lockup-dark.svg";
 import check from "../assets/icons/check-line.svg";
 import { Brand, Button, Chevron, HostMark, Icon, Kubai, KubaiTaps, nav, Page, RouteIcon, routeHost, routeTitle, Section, Spinner, tapCounter, steps } from "./ui";
 
@@ -62,13 +63,16 @@ function ScanSheet(props: { open: boolean; onClose: () => void }) {
   };
   const blocked = (key: "add.scan_denied" | "add.scan_unavailable") => note.set(t(key));
   return (
-    <Dialog open={props.open} animation="slide" onOpenChange={({ open }) => !open && props.onClose()}>
+    <Dialog open={props.open} animation="slide" class="flex-1 bg-black" onOpenChange={({ open }) => !open && props.onClose()}>
       <If when={props.open}>
         <View testID="scan-sheet" class="flex-1 bg-black">
           <NativeScanner class="flex-1" onCode={(e) => found(e.value)} onDenied={() => blocked("add.scan_denied")} onUnavailable={() => blocked("add.scan_unavailable")} />
           <View class="absolute bottom-0 left-0 right-0 items-center gap-4 px-6 pb-12">
             <Text class="text-center text-subheadline text-white">{note() ?? t("add.scan_hint")}</Text>
-            <Button label={t("pair.cancel")} onPress={props.onClose} testID="scan-cancel" />
+            {/* Over the camera: white text, as the system camera's own controls. */}
+            <Text role="button" testID="scan-cancel" onPress={props.onClose} class="px-6 py-3 text-body font-semibold text-white active:opacity-60">
+              {t("pair.cancel")}
+            </Text>
           </View>
         </View>
       </If>
@@ -265,8 +269,8 @@ export function Welcome() {
         else={
           <>
             <View class="flex-1 gap-2 px-5 pt-32">
-              <Image src={appIcon} accessibilityLabel="Oarlo" class="h-16 w-16" />
-              <Text class="mt-4 text-large-title font-bold text-foreground">{t("app.title")}</Text>
+              {/* The whole logo (the "oarlo" lockup), not the app icon. */}
+              <Image src={colorScheme() === "dark" ? lockupDark : lockupColor} accessibilityLabel="Oarlo" class="h-16 w-44" style={{ objectFit: "contain", objectPosition: "left" }} />
               <Text class="text-body text-muted-foreground">{t("welcome.intro")}</Text>
             </View>
             <View class="gap-3 px-5 pb-4">

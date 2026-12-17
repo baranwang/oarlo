@@ -173,6 +173,7 @@ export function Chat(props: { host: string; id: string }) {
   const subtitle = () => `${host() ? hostName(host()!) : ""} · ${shortPath(session()?.cwd ?? "")}`;
   const endedAt = () => new Date(session()?.ended ?? Date.now()).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
   const lit = () => action() === "stop" || (canSend() && !!draft().trim());
+  const focused = signal(false);
 
   return (
     <Page title={session()?.title || shortPath(session()?.cwd ?? "")} subtitle={subtitle()} testID="chat">
@@ -225,28 +226,35 @@ export function Chat(props: { host: string; id: string }) {
             }}
           </Each>
           <If when={error()}>{(e) => <Text class="text-footnote text-destructive">{e()}</Text>}</If>
-          {/* iOS: the system's glass. Android and the web: Material 3's filled container. */}
-          <View class={`flex-row items-end gap-2 rounded-3xl py-2 pl-4 pr-2 ${IOS ? "" : "bg-secondary"}`} style={IOS ? { glassEffect: "regular" } : undefined}>
+          {/* iOS: the system's glass; Android and the web: Material 3's filled container. At rest one row,
+              the field and the button 10 steps tall with 2 around both; focused, it opens to a taller
+              field with the button on a row under it, as Codex's composer does. */}
+          <View
+            class={`gap-2 rounded-3xl p-2 pl-4 ${focused() ? "" : "flex-row items-center"} ${IOS ? "" : "bg-secondary"}`}
+            style={IOS ? { glassEffect: "regular" } : undefined}
+          >
             <Input
               testID="composer"
               value={draft()}
               onChange={({ value }) => draft.set(value)}
               onSubmit={submit}
+              onFocus={() => focused.set(true)}
+              onBlur={() => focused.set(false)}
               multiline
               submitBehavior="submit"
               returnKeyType="send"
               placeholder={placeholder()}
               readonly={!canSend()}
-              class="max-h-32 flex-1 py-2 text-body text-foreground"
+              class={`py-2 text-body text-foreground ${focused() ? "min-h-24 max-h-48" : "min-h-10 max-h-32 flex-1"}`}
             />
             <View
               role="button"
               testID={action()}
               accessibilityLabel={action() === "stop" ? t("chat.stop") : t("chat.send")}
               onPress={press}
-              class={`h-9 w-9 items-center justify-center rounded-full active:opacity-60 ${action() === "stop" ? "bg-live" : lit() ? "bg-primary" : "bg-secondary"}`}
+              class={`h-10 w-10 items-center justify-center self-end rounded-full active:opacity-60 ${action() === "stop" ? "bg-primary" : lit() ? "bg-brand" : "bg-foreground/10"}`}
             >
-              <Icon src={action() === "stop" ? stopIcon : arrowUp} class={`h-4 w-4 ${action() === "stop" ? "tint-white" : lit() ? "tint-primary-foreground" : "tint-muted-foreground"}`} />
+              <Icon src={action() === "stop" ? stopIcon : arrowUp} class={`h-5 w-5 ${action() === "stop" ? "tint-primary-foreground" : lit() ? "tint-brand-foreground" : "tint-muted-foreground"}`} />
             </View>
           </View>
         </View>

@@ -42,7 +42,9 @@
         "live": "#2b7fff",
         "idle": "#9f9fa9",
         "placeholder": "#9f9fa9",
-        "surface-raised": "#ffffff"
+        "surface-raised": "#ffffff",
+        "brand": "#0092b8",
+        "brand-foreground": "#ffffff"
       },
       "dark": {
         "background": "#09090b",
@@ -73,7 +75,9 @@
         "live": "#2b7fff",
         "idle": "#71717b",
         "placeholder": "#52525c",
-        "surface-raised": "#18181b"
+        "surface-raised": "#18181b",
+        "brand": "#00b8db",
+        "brand-foreground": "#09090b"
       }
     }
   },
