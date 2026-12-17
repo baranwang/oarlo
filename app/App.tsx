@@ -9,6 +9,7 @@ import { Home } from "./src/Home";
 import { HostDetail, Hosts, RouteDetail } from "./src/HostPages";
 import { banner, hostById, hostName, hosts, load, loaded, pairing, resumed, sessions, toast } from "./src/hosts";
 import { describe, Kubai, nav, permissionTitle, requestIcon, steps } from "./src/ui";
+import { checkForPackageUpdate } from "./src/updates";
 
 // `oarlo pair` shows a QR code of an `oarlo://pair?...` link; the camera opens it here.
 UrlScheme.on("open", ({ url }) => void openLink(url));
@@ -22,11 +23,16 @@ async function systemName() {
 }
 void systemName().then((name) => load(name || t("device.default"), t("device.default")));
 
-// Back from turning on Tailscale or Surge (or any trip away): check the routes again.
+// Back from turning on Tailscale or Surge (or any trip away): check the routes again, and for a
+// newer build of the app's code, which runs from the next cold start.
 let wasAway = false;
+void checkForPackageUpdate();
 effect(() => {
   const now = lifecycle();
-  if (now === "active" && wasAway) resumed();
+  if (now === "active" && wasAway) {
+    resumed();
+    void checkForPackageUpdate();
+  }
   wasAway = now !== "active";
 });
 
