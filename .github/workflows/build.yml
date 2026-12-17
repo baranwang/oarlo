@@ -2,7 +2,7 @@
 # Each platform runs only once its repository variable is "true", set after its secrets exist:
 #   IOS_ENABLED      APPLE_CERTS_P12, APPLE_CERTS_PASSWORD, IOS_PROFILE, ASC_KEY_ID, ASC_ISSUER_ID,
 #                    ASC_KEY_P8; vars ASC_APP_ID, IOS_SIGN_IDENTITY, TESTFLIGHT_GROUP
-#   MACOS_ENABLED    APPLE_CERTS_P12, APPLE_CERTS_PASSWORD, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8;
+#   MACOS_ENABLED    MAC_CERTS_P12, APPLE_CERTS_PASSWORD, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8;
 #                    vars MAC_SIGN_IDENTITY
 #   ANDROID_ENABLED  ANDROID_KEYSTORE, ANDROID_KEYSTORE_PASSWORD; vars ANDROID_KEY_ALIAS
 #   WINDOWS_ENABLED  signed once AZURE_AD_APPLICATION_CLIENT_ID and AZURE_AD_TENANT_ID exist (Azure
@@ -72,7 +72,7 @@ jobs:
       - uses: jdx/mise-action@v5
       - name: Signing
         env:
-          APPLE_CERTS_P12: ${{ secrets.APPLE_CERTS_P12 }}
+          APPLE_CERTS_P12: ${{ secrets.MAC_CERTS_P12 }} # the Developer ID identity; iOS has its own
           APPLE_CERTS_PASSWORD: ${{ secrets.APPLE_CERTS_PASSWORD }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: scripts/release/keychain.sh
