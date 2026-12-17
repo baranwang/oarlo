@@ -107,7 +107,7 @@ test("routes: a public address must be https", async () => {
   await app.waitFor("id:route-list");
   await app.press("id:add-route");
   // A system menu: its items are the menu's, not views.
-  expect(app.menu()?.map((m) => m.label)).toEqual(["Private network address…", "Tunnel…", "Public address…"]);
+  expect(app.menu()?.map((m) => m.label)).toEqual(["Private network address…", "Surge Ponte…", "Tunnel…", "Public address…"]);
   await app.chooseMenuItem("Public address…");
   await app.waitFor("id:public-panel");
   await app.type("id:route-address", "http://oarlo.example.com");
@@ -162,4 +162,18 @@ test("routes: the Tailscale row opens its details, with where the network comes 
   await app.press("id:route-ws://100.82.14.7:7600");
   await app.waitFor("id:route-detail");
   expect(app.shows("text:100.82.14.7:7600")).toBe(true);
+});
+
+test("routes: a Surge Ponte name becomes a .sgponte route", async () => {
+  const calls: any[] = [];
+  const app = await open("./views.tsx", opts(base(), calls));
+  await app.press("id:nav-routes");
+  await app.press("id:add-route");
+  await app.chooseMenuItem("Surge Ponte…");
+  await app.waitFor("id:ponte-panel");
+  expect(app.enabled("id:ponte-add")).toBe(false);
+  await app.type("id:ponte-name", "My-Mac.sgponte");
+  await app.waitFor("text:/my-mac\\.sgponte:7600/");
+  await app.press("id:ponte-add");
+  expect(calls).toContainEqual({ op: "route_add", body: { url: "ws://my-mac.sgponte:7600", public: false } });
 });

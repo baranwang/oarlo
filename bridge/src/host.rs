@@ -345,6 +345,15 @@ fn private_ip(host: &str) -> bool {
 
 /// Checks a route someone adds by hand: a private-network address may be `ws://`; tunnels
 /// and public addresses must be `wss://`.
+/// A Surge Ponte name: `<ponte name>.sgponte`, which Surge resolves on the user's devices.
+fn is_ponte(host: &str) -> bool {
+    host.strip_suffix(".sgponte").is_some_and(|n| {
+        !n.is_empty()
+            && n.chars()
+                .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_')
+    })
+}
+
 pub fn check_manual_route(url: &str) -> Result<&'static str, String> {
     let (secure, rest) = match url.split_once("://") {
         Some(("wss", r)) => (true, r),
@@ -355,7 +364,8 @@ pub fn check_manual_route(url: &str) -> Result<&'static str, String> {
     if host.is_empty() {
         return Err("the route has no host name".into());
     }
-    if private_ip(host) {
+    // Surge Ponte's names reach this Mac from the user's other Surge devices, end to end encrypted.
+    if private_ip(host) || is_ponte(host) {
         return Ok("private");
     }
     if !secure {
@@ -381,7 +391,16 @@ pub fn add_route(home: &Path, url: &str, public: bool) -> Result<Value, String> 
         _ => vec![],
     };
     list.retain(|r| r["url"] != url);
-    let label = (kind == "private" && url.contains("://100.")).then_some("Tailscale");
+    let host = url
+        .split_once("://")
+        .map_or("", |(_, r)| r.split(['/', ':']).next().unwrap_or(""));
+    let label = if kind != "private" {
+        None
+    } else if is_ponte(host) {
+        Some("Surge Ponte")
+    } else {
+        url.contains("://100.").then_some("Tailscale")
+    };
     let route = json!({"type": kind, "url": url, "label": label});
     list.push(route.clone());
     write_private(&path, &Value::Array(list).to_string()).map_err(|e| e.to_string())?;
@@ -620,6 +639,16 @@ mod tests {
             check_manual_route("ws://100.82.14.7:7600").unwrap(),
             "private"
         );
+        assert_eq!(
+            check_manual_route("ws://my-mac.sgponte:7600").unwrap(),
+            "private"
+        );
+        assert!(check_manual_route("ws://.sgponte:7600").is_err());
+        assert_eq!(
+            add_route(dir.path(), "ws://my-mac.sgponte:7600", false).unwrap()["label"],
+            "Surge Ponte"
+        );
+        remove_route(dir.path(), "ws://my-mac.sgponte:7600").unwrap();
         set_route_off(dir.path(), "wss://oarlo.example.com", true).unwrap();
         assert!(routes(dir.path(), &[]).is_empty());
         assert_eq!(route_list(dir.path(), &[])[0]["off"], true);

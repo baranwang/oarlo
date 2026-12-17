@@ -11,7 +11,7 @@ import {
   ProblemRow, RouteIcon, routeAddress, routeTitle, routeTypeText, Sheet, SheetWindow, Spinner, Toggle, below, type Tone,
 } from "./ui";
 
-type Panel = null | "tailscale" | "private" | "public" | "tunnel" | "detail";
+type Panel = null | "tailscale" | "private" | "public" | "tunnel" | "ponte" | "detail";
 export const panel = signal<Panel>(null);
 /** The route the detail sheet shows. */
 const detailUrl = signal<string | null>(null);
@@ -154,7 +154,7 @@ export function RoutesPage() {
         right={
           <Button
             label={t("routes.add")}
-            onPress={(e) => void Menu.popup((["private", "tunnel", "public"] as const).map((k) => ({ label: t(`routes.add_${k}`), onSelect: () => panel.set(k) })), below(e))}
+            onPress={(e) => void Menu.popup((["private", "ponte", "tunnel", "public"] as const).map((k) => ({ label: t(`routes.add_${k}`), onSelect: () => panel.set(k) })), below(e))}
             testID="add-route"
           />
         }
@@ -181,6 +181,9 @@ export function RoutesPage() {
             </If>
             <If when={panel() === "tunnel"}>
               <TunnelSheet />
+            </If>
+            <If when={panel() === "ponte"}>
+              <PonteSheet />
             </If>
             <If when={panel() === "detail"}>
               <RouteDetail />
@@ -347,6 +350,82 @@ function AddressSheet(props: { kind: "private" | "public" }) {
       </If>
       <If when={tested() !== null}>
         <Text class={`-mt-1.5 text-[11px] ${tested() ? "text-success" : "text-destructive"}`}>{tested() ? t("test.ok") : t("test.fail")}</Text>
+      </If>
+    </Sheet>
+  );
+}
+
+/**
+ * Surge Ponte: the user's devices that run Surge under the same iCloud account reach this Mac at
+ * `<ponte name>.sgponte`, from any network, end to end encrypted. Oarlo only needs the name the user
+ * gave this Mac in Surge's Ponte settings; it reads nothing of Surge's.
+ */
+function PonteSheet() {
+  const name = signal("");
+  const error = signal<string | null>(null);
+  const tested = signal<boolean | null>(null);
+  const busy = signal(false);
+  const clean = () => name().trim().replace(/\.sgponte$/i, "").toLowerCase();
+  const valid = () => /^[a-z0-9_-]+$/.test(clean());
+  const url = () => `ws://${clean()}.sgponte:${state()?.status?.port ?? 7600}`;
+  const test = async () => {
+    busy.set(true);
+    try {
+      tested.set((await request("route_test", { url: url() })).ok);
+    } catch {
+      tested.set(false);
+    }
+    busy.set(false);
+  };
+  const add = async () => {
+    const e = await act("route_add", { url: url(), public: false });
+    if (e) return error.set(e);
+    panel.set(null);
+  };
+  return (
+    <Sheet
+      testID="ponte-panel"
+      title={t("ponte.title")}
+      intro={t("ponte.intro")}
+      footer={
+        <>
+          <Button label={t("common.test")} loading={busy()} disabled={!valid()} onPress={() => void test()} testID="ponte-test" />
+          <Spacer />
+          <Cancel />
+          <Button label={t("common.add")} kind="prominent" disabled={!valid()} onPress={() => void add()} testID="ponte-add" />
+        </>
+      }
+    >
+      <Group>
+        <FormRow
+          label={t("ponte.name")}
+          description={t("ponte.name_help")}
+          right={
+            <Field
+              testID="ponte-name"
+              value={name()}
+              onChange={(v) => {
+                name.set(v);
+                tested.set(null);
+                error.set(null);
+              }}
+              placeholder="MyMac"
+              width={160}
+            />
+          }
+          last
+        />
+      </Group>
+      <If when={valid()}>
+        <Text class="-mt-1.5 text-[11px] text-text-secondary">
+          {t("tunnel.address_label")} <Text style={MONO}>{routeAddress(url())}</Text>
+        </Text>
+      </If>
+      <If when={tested() !== null}>
+        <Text class={`-mt-1.5 text-[11px] ${tested() ? "text-success" : "text-text-secondary"}`}>{tested() ? t("test.ok") : t("ponte.test_fail")}</Text>
+      </If>
+      <If when={error()}>
+        <Text class="-mt-1.5 text-[11px] text-destructive">{error()}</Text>
       </If>
     </Sheet>
   );
