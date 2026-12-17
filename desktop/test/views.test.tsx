@@ -89,18 +89,27 @@ test("devices: revoke asks first", async () => {
   expect(app.dialogs()[0]).toMatchObject({ title: "Revoke Baran's iPad?" });
 });
 
-test("routes: three kinds, an empty one offers to add; a switch turns a route off", async () => {
+test("routes: kinds with routes show, empty ones don't; a switch turns a route off", async () => {
   const calls: any[] = [];
   const app = await open("./views.tsx", opts(base(), calls));
   await app.press("id:nav-routes");
-  await app.waitFor("id:routes-private-empty");
-  expect(app.shows("text:Local network")).toBe(true);
-  expect(app.shows("text:Public addresses")).toBe(true);
-  // No provider is singled out: an empty kind is a plain row.
+  await app.waitFor("id:routes-public");
+  expect(app.shows("id:routes-lan")).toBe(true);
+  // No provider is singled out, and an empty kind isn't shown.
+  expect(app.shows("id:routes-private")).toBe(false);
   expect(app.shows("text:Tailscale")).toBe(false);
   await app.press("role:switch[Tunnel]");
   await app.waitFor("text:Off");
   expect(calls).toContainEqual({ op: "route_set", body: { url: "wss://oarlo.example.com", off: true } });
+});
+
+test("routes: with only the local network, one note shows the two ways to be reached from anywhere", async () => {
+  const s = base();
+  s.routes = s.routes.filter((r: any) => r.type === "lan");
+  const app = await open("./views.tsx", opts(s, []));
+  await app.press("id:nav-routes");
+  await app.waitFor("id:routes-away");
+  expect(app.shows("id:routes-public")).toBe(false);
   await app.press("id:add-private");
   await app.waitFor("id:private-panel");
 });
@@ -160,7 +169,7 @@ test("routes: a private network found by itself sits in its kind and opens its d
   const app = await open("./views.tsx", opts(s, []));
   await app.press("id:nav-routes");
   expect(app.shows("text:/via Surge/")).toBe(true);
-  expect(app.shows("id:routes-private-empty")).toBe(false);
+  expect(app.shows("id:routes-private")).toBe(true);
   await app.press("id:route-ws://100.82.14.7:7600");
   await app.waitFor("id:route-detail");
   expect(app.shows("text:100.82.14.7:7600")).toBe(true);
@@ -170,7 +179,8 @@ test("routes: a private network added by hand names its network (Surge Ponte: na
   const calls: any[] = [];
   const app = await open("./views.tsx", opts(base(), calls));
   await app.press("id:nav-routes");
-  await app.press("id:add-private");
+  await app.press("id:add-route");
+  await app.chooseMenuItem("Private network…");
   await app.waitFor("id:private-panel");
   expect(app.enabled("id:route-add")).toBe(false);
   await app.press("id:private-network");

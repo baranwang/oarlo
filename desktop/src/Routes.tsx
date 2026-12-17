@@ -123,11 +123,11 @@ export function RouteRows(props: { onOpen?: (r: Route) => void }) {
   );
 }
 
-/** One kind's routes on the Routes page: a switch on each, right-click to move or remove; an empty kind offers to add one. */
+/** One kind's routes on the Routes page, when it has any: a switch on each, right-click for details, moving, removing. */
 function KindGroup(props: { kind: Kind }) {
   const routes = () => (state()?.routes ?? []).filter((r) => kindOf(r) === props.kind);
   return (
-    <If when={props.kind !== "lan" || routes().length > 0}>
+    <If when={routes().length > 0}>
       <GroupHeader title={t(`kind.${props.kind}`)} />
       <Group testID={`routes-${props.kind}`}>
         <Each of={routes()} key={(r) => r.url}>
@@ -151,15 +151,25 @@ function KindGroup(props: { kind: Kind }) {
             </View>
           )}
         </Each>
-        <If when={routes().length === 0}>
-          <ListRow testID={`routes-${props.kind}-empty`} label={t(`kind.${props.kind}`)} last icon={() => <Kubai name={props.kind === "private" ? "shield" : "globe"} size={28} />}>
-            <Text class="line-clamp-1 flex-1 text-[13px] leading-[18px] text-text-secondary">{t("routes.none")}</Text>
-            <Button label={t(props.kind === "private" ? "routes.add_private" : "routes.add_public")} onPress={() => panel.set(props.kind as "private" | "public")} testID={`add-${props.kind}`} />
-          </ListRow>
-        </If>
       </Group>
       <Text class="px-1 pt-1 text-[11px] leading-[14px] text-text-secondary">{t(`kind.${props.kind}_help`)}</Text>
     </If>
+  );
+}
+
+/** Below the local network while no route reaches this Mac from elsewhere: the two ways to add one. */
+function AwayCallout() {
+  return (
+    <View testID="routes-away" class="mt-3 gap-2.5 rounded-xl bg-fill-hover p-3.5">
+      <View class="gap-0.5">
+        <Text class="text-[13px] leading-[18px] font-semibold text-foreground">{t("routes.away_title")}</Text>
+        <Text class="text-[12px] leading-4 text-text-secondary">{t("routes.away_body")}</Text>
+      </View>
+      <View class="flex-row gap-2">
+        <Button label={t("routes.add_private")} onPress={() => panel.set("private")} testID="add-private" />
+        <Button label={t("routes.add_public")} onPress={() => panel.set("public")} testID="add-public" />
+      </View>
+    </View>
   );
 }
 
@@ -178,6 +188,9 @@ export function RoutesPage() {
       />
       <View testID="route-list" class="flex-1 gap-1.5 px-6 pb-6 pt-0.5">
         <Each of={KINDS}>{(k) => <KindGroup kind={k()} />}</Each>
+        <If when={(state()?.routes ?? []).every((r) => kindOf(r) === "lan")}>
+          <AwayCallout />
+        </If>
         <Text class="px-1 pt-3 text-[11px] leading-[14px] text-text-tertiary">{t("routes.help")}</Text>
       </View>
       <SheetWindow id="route-sheet" open={!!panel()} onClose={() => panel.set(null)} width={420}>
