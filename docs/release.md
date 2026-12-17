@@ -34,9 +34,9 @@
 
 | 通道 | 触发 | iOS | Android | macOS | Windows |
 |---|---|---|---|---|---|
-| 内测 | 每次 push 到 `main`（只改了 `docs/` 和 `*.md` 时跳过） | TestFlight 内部测试组 | `beta` 预发布里的 APK | `beta` 预发布；装了 beta 版的 Mac 跟着 beta 频道自动更新 | 预留 |
-| OTA | 发版，且这个 App 自上个版本以来只改了 TSX | 下次冷启动生效 | 下次冷启动生效 | 下次启动生效 | 预留 |
-| 正式版 | 发版，且这个 App 有原生改动 | 提审（`--submit --release phased`，通过后 7 天逐步放量） | GitHub Release 里的 APK（官网链接到这里） | GitHub Release，应用内提示更新 | 预留 |
+| 内测 | 每次 push 到 `main`（只改了 `docs/` 和 `*.md` 时跳过） | TestFlight 内部测试组 | `beta` 预发布里的 APK | `beta` 预发布；装了 beta 版的 Mac 跟着 beta 频道自动更新 | `beta` 预发布里的 `.zip`，同样跟 beta 频道 |
+| OTA | 发版，且这个 App 自上个版本以来只改了 TSX | 下次冷启动生效 | 下次冷启动生效 | 下次启动生效 | 下次启动生效 |
+| 正式版 | 发版，且这个 App 有原生改动 | 提审（`--submit --release phased`，通过后 7 天逐步放量） | GitHub Release 里的 APK（官网链接到这里） | GitHub Release，应用内提示更新 | GitHub Release 里的 `.zip`，应用内提示更新 |
 
 ### 3.1 OTA 还是完整包
 
@@ -74,7 +74,8 @@
 |---|---|---|
 | `ci.yml` | 每个 PR，push 到 `main` | token 检查、`cargo test` 和 clippy、两个 App 的 `nsh test` |
 | `release.yml` | push 到 `main`，或手动运行 | 跑 release-please；`numbers.sh` 算出 build 号、版本号、通道，以及每个 App 走 OTA 还是完整包；然后调用 `build.yml` |
-| `build.yml` | 被 `release.yml` 调用 | 每个平台一个 job：`ios`、`macos`、`android`、`windows`（预留），外加 `ota` |
+| `build.yml` | 被 `release.yml` 调用 | 每个平台一个 job：`ios`、`macos`、`android`、`windows`；`desktop-manifest` 等 Mac 和 Windows 都打完，给两个平台写一份 `desktop.json`；外加 `ota` |
+| `windows.yml` | 动到 bridge、桌面端、插件的 PR，push 到 `main` | Windows 上的 `cargo test`、Git Bash 下钩子能报到 daemon、打一个 `.zip` 当构建产物（不发版） |
 
 macOS runner 在私有仓库按 10 倍计费，所以每个平台都有一个开关变量，没打开的平台不会启动 runner。Android 和 OTA 跑在 Ubuntu 上。
 
@@ -160,7 +161,11 @@ gh secret set NSH_UPDATE_KEY < update.secret
 
 ## 8. Windows
 
-预留了 `build.yml` 里的 `windows` job（`WINDOWS_ENABLED` 控制）。bridge 目前全部用 Unix socket（daemon 的 `bridge.sock`、Claude 钩子、插件收件箱、Codex 连接），还用了 Unix 的文件权限和 `symlink`，所以编不出 Windows 版。移植和 Windows job 由单独的会话完成，之后再上 Microsoft Store（`nsh package --format msix` 加 `nsh publish windows`）。
+`build.yml` 的 `windows` job（`WINDOWS_ENABLED` 控制，不需要任何密钥）：在 `windows-latest` 上编 `oarlo.exe`、`nsh package --target windows`，把 `oarlo.exe` 放进 zip 里 `Oarlo.exe` 旁边的 `bin/`，发到 GitHub Release。
+
+- **为什么要带 `oarlo` 命令行**：Claude 的钩子调用 `~/.oarlo/bin/oarlo`，App 启动时从自己旁边的 `bin/` 找到它装过去（`bridge/src/setup.rs` 的 `find_cli`）；没有它，Claude 的会话到不了手机。放在 `bin/` 而不是 `Oarlo.exe` 旁边，是因为 Windows 不区分大小写，`oarlo.exe` 和 `Oarlo.exe` 会是同一个文件。macOS 同理，放在 `Contents/MacOS/bin/oarlo`（通用二进制，单独签名后再签外层）。
+- **还没做**：代码签名（没签的 `.exe` 会被 SmartScreen 提示"未知发布者"）、MSIX 和 Microsoft Store（`nsh package --format msix` 加 `nsh publish windows`）。
+- **已知限制**（来自移植时的结论）：没装 Git Bash 的电脑上 Claude 用 PowerShell 跑钩子，现有钩子命令跑不起来；npm 装的 `claude.cmd` 启动不了，原生安装器装的 `claude.exe` 可以；ChatGPT 桌面版接入只支持 macOS；还没在 Windows 真机上和手机配对过。
 
 ## 9. 风险和待验证
 

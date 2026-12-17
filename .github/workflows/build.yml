@@ -5,7 +5,7 @@
 #   MACOS_ENABLED    APPLE_CERTS_P12, APPLE_CERTS_PASSWORD, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8;
 #                    vars MAC_SIGN_IDENTITY
 #   ANDROID_ENABLED  ANDROID_KEYSTORE, ANDROID_KEYSTORE_PASSWORD; vars ANDROID_KEY_ALIAS
-#   WINDOWS_ENABLED  (reserved: the Windows port is in progress)
+#   WINDOWS_ENABLED  (no secrets: an unsigned .zip for now; MSIX and the Store later)
 # Update manifests and OTA packages also need NSH_RELEASE_KEY, NSH_RELEASE_CERT, NSH_UPDATE_KEY
 # and "updater" in the app's nsh.json; without them those steps are skipped.
 name: Build
@@ -78,6 +78,16 @@ jobs:
       - name: Package (Developer ID, both processors)
         working-directory: desktop
         run: nsh package --target macos --arch universal --sign "${{ vars.MAC_SIGN_IDENTITY }}" --app-version "$VERSION" --build "$BUILD" -o "$RUNNER_TEMP/out"
+      - name: The oarlo CLI the hooks run (bin/ beside the executable, both processors)
+        run: |
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          cargo build --release -p oarlo --target aarch64-apple-darwin
+          cargo build --release -p oarlo --target x86_64-apple-darwin
+          bin="$RUNNER_TEMP/out/Oarlo.app/Contents/MacOS/bin"
+          mkdir -p "$bin"
+          lipo -create -output "$bin/oarlo" target/aarch64-apple-darwin/release/oarlo target/x86_64-apple-darwin/release/oarlo
+          codesign --force --sign "${{ vars.MAC_SIGN_IDENTITY }}" --options runtime --timestamp "$bin/oarlo"
+      # Also seals the app again, over the CLI.
       - name: Icon Composer icon
         run: scripts/app-icon.sh "$RUNNER_TEMP/out/Oarlo.app" "${{ vars.MAC_SIGN_IDENTITY }}"
       - name: Notarize
@@ -90,23 +100,12 @@ jobs:
           mkdir -p "$GITHUB_WORKSPACE/dist"
           tar -czf "$GITHUB_WORKSPACE/dist/Oarlo-$VERSION-macos-universal.tar.gz" Oarlo.app
           ditto -c -k --keepParent Oarlo.app "$GITHUB_WORKSPACE/dist/Oarlo-$VERSION-macos.zip"
-      - name: Update manifest
-        id: manifest
-        env:
-          NSH_UPDATE_KEY: ${{ secrets.NSH_UPDATE_KEY }}
-        run: |
-          if [ -z "$NSH_UPDATE_KEY" ] || ! jq -e .updater desktop/nsh.json >/dev/null; then
-            echo "::notice::No update manifest: set up \"updater\" and the NSH keys (docs/release.md §6)"
-            exit 0
-          fi
-          printf '%s\n' "$NSH_UPDATE_KEY" > "$RUNNER_TEMP/update.secret"
-          scripts/release/notes.sh > "$RUNNER_TEMP/notes.md"
-          nsh update-manifest "dist/Oarlo-$VERSION-macos-universal.tar.gz" --entry desktop --key "$RUNNER_TEMP/update.secret" --notes "$RUNNER_TEMP/notes.md" --base-url "$BASE_URL" -o "$RUNNER_TEMP/m"
-          mv "$RUNNER_TEMP/m/latest.json" dist/desktop.json
-          mv "$RUNNER_TEMP/m/latest.json.sig" dist/desktop.json.sig
-          echo "files=dist/desktop.json dist/desktop.json.sig" >> "$GITHUB_OUTPUT"
       - name: GitHub Release
-        run: scripts/release/upload.sh dist/Oarlo-*.tar.gz dist/Oarlo-*.zip ${{ steps.manifest.outputs.files }}
+        run: scripts/release/upload.sh dist/Oarlo-*.tar.gz dist/Oarlo-*.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-macos
+          path: dist/Oarlo-*-macos-universal.tar.gz
 
   android:
     if: vars.ANDROID_ENABLED == 'true' && inputs.phone_full
@@ -132,7 +131,6 @@ jobs:
         run: scripts/release/upload.sh dist/Oarlo-*-android.apk
 
   windows:
-    # Reserved for the Windows port (bridge/ still uses Unix sockets): fill in, then set WINDOWS_ENABLED.
     if: vars.WINDOWS_ENABLED == 'true' && inputs.desktop_full
     runs-on: windows-latest
     defaults:
@@ -141,14 +139,67 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: jdx/mise-action@v5
-      - name: Package
-        working-directory: desktop
-        run: nsh package --target windows --app-version "$VERSION" --build "$BUILD" -o "$RUNNER_TEMP/out"
-      - name: GitHub Release
+      - name: Package, with the oarlo CLI the hooks run
         run: |
+          cargo build --release -p oarlo
+          (cd desktop && nsh package --target windows --app-version "$VERSION" --build "$BUILD" -o "$RUNNER_TEMP/out")
           mkdir -p dist
-          mv "$RUNNER_TEMP"/out/*.zip "dist/Oarlo-$VERSION-windows-x86_64.zip"
-          scripts/release/upload.sh dist/Oarlo-*-windows-*.zip
+          zip="dist/Oarlo-$VERSION-windows-x86_64.zip"
+          cp "$RUNNER_TEMP/out/Oarlo.zip" "$zip"
+          # In bin/ beside Oarlo.exe, where the app looks for it (setup.rs find_cli): Windows takes
+          # oarlo.exe and Oarlo.exe for one file. Under the archive's own top folder, if it has one.
+          python - "$zip" target/release/oarlo.exe <<'PY'
+          import sys, zipfile
+          with zipfile.ZipFile(sys.argv[1], "a", zipfile.ZIP_DEFLATED) as z:
+              names = z.namelist()
+              top = names[0].split("/")[0] + "/" if names and all(n.startswith(names[0].split("/")[0] + "/") for n in names) else ""
+              z.write(sys.argv[2], top + "bin/oarlo.exe")
+              print("\n".join(z.namelist()[:20]))
+          PY
+      - name: GitHub Release
+        run: scripts/release/upload.sh dist/Oarlo-*-windows-*.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: desktop-windows
+          path: dist/Oarlo-*-windows-*.zip
+
+  # One update manifest (desktop.json) for every desktop archive of this run: written once both
+  # platforms are done, as two jobs writing their own would replace each other's.
+  desktop-manifest:
+    needs: [macos, windows]
+    if: ${{ !cancelled() && (needs.macos.result == 'success' || needs.windows.result == 'success') }}
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - id: wanted
+        env:
+          NSH_UPDATE_KEY: ${{ secrets.NSH_UPDATE_KEY }}
+        run: |
+          if [ -z "$NSH_UPDATE_KEY" ] || ! jq -e .updater desktop/nsh.json >/dev/null; then
+            echo "::notice::No update manifest: set up \"updater\" and the NSH keys (docs/release.md §6)"
+            echo "go=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "go=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.wanted.outputs.go == 'true'
+        uses: jdx/mise-action@v5
+      - if: steps.wanted.outputs.go == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          pattern: desktop-*
+          merge-multiple: true
+          path: dist
+      - name: Manifest
+        if: steps.wanted.outputs.go == 'true'
+        env:
+          NSH_UPDATE_KEY: ${{ secrets.NSH_UPDATE_KEY }}
+        run: |
+          printf '%s\n' "$NSH_UPDATE_KEY" > "$RUNNER_TEMP/update.secret"
+          scripts/release/notes.sh > "$RUNNER_TEMP/notes.md"
+          nsh update-manifest dist/Oarlo-* --entry desktop --key "$RUNNER_TEMP/update.secret" --notes "$RUNNER_TEMP/notes.md" --base-url "$BASE_URL" -o "$RUNNER_TEMP/m"
+          mv "$RUNNER_TEMP/m/latest.json" dist/desktop.json
+          mv "$RUNNER_TEMP/m/latest.json.sig" dist/desktop.json.sig
+          scripts/release/upload.sh dist/desktop.json dist/desktop.json.sig
 
   # A release whose app changed only in TSX: a signed package that installed apps run from their
   # next start, iOS and Android included, with no store review (docs/release.md §3.1).
