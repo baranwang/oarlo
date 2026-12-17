@@ -1,5 +1,6 @@
 // The settings window, 820×560. docs/design/desktop.md §5; Figma Desktop "窗口" (155:997).
-// Sidebar: Window / Sidebar 150:306 (a 200-wide card inset 7, the traffic lights inside it);
+// Sidebar: Window / Sidebar 150:306, as a plain full-height pane (the user asked for no card),
+// one step lighter than the content in dark mode;
 // content: a 52 toolbar, then a body 24 in. Routes live in Routes.tsx, the pairing panel in PairPanel.tsx.
 import { Canvas, cleanup, Clipboard, colorScheme, Image, Scroll, signal, Storage, Text, View } from "nsh";
 import type { CanvasRenderingContext2D } from "nsh";
@@ -77,7 +78,7 @@ function Sidebar() {
   const st = () => state();
   const hostHover = signal(false);
   return (
-    <View class="m-[7px] mr-0 w-[200px] gap-0.5 rounded-xl border border-hairline bg-sidebar px-2 py-3" desktop={{ windowDrag: true }}>
+    <View class="w-[215px] gap-0.5 bg-sidebar px-4 pb-3 pt-5" desktop={{ windowDrag: true }}>
       {/* The system's traffic lights sit here (titleBar.controlsOffset in windows.ts), then 18. */}
       <View class="h-[18px]" />
       <View class="h-[18px]" />

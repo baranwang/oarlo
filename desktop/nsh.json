@@ -104,7 +104,7 @@
         "fill-hover": "rgba(245, 245, 245, 0.10)",
         "fill-selected": "rgba(245, 245, 245, 0.15)",
         "control": "#0091ff",
-        "sidebar": "#09090b",
+        "sidebar": "#141416",
         "edge": "rgba(245, 245, 245, 0.15)",
         "contrast": "#f5f5f5",
         "on-contrast": "#18181b",
