@@ -165,9 +165,15 @@ gh secret set NSH_UPDATE_KEY < update.secret
 
 没配这两个 secret 时，Windows job 照常出包，只是不签名，日志里会有提示。签名覆盖 zip 里所有 `.exe` 和 `.dll`（`Oarlo.exe` 和 `bin/oarlo.exe`），由 `scripts/release/windows-zip.py` 和 `scripts/release/sign-windows.ps1` 完成，签好再打包，更新清单记录的是签名后的 SHA-256。
 
+### 6.7 官网下载
+
+官网直接读取本仓库 `baranwang/oarlo` 的公开 GitHub Releases，无需令牌、跨仓库同步或逐版重新部署。仓库仍为私有、尚无正式版或某个平台还没有安装包时，该平台显示「暂未开放下载」。
+
+按平台查找正式版 `vX.Y.Z` 中已上传的 `Oarlo-X.Y.Z-macos.zip`、`Oarlo-X.Y.Z-windows-x86_64.zip` 和 `Oarlo-X.Y.Z-android.apk`。跳过草稿、预发布和热更新文件。如果新版本只更新部分平台，其他平台继续使用各自最近的完整包。iPhone 单独配置。
+
 ## 7. Android：先只发 APK
 
-- **现在**：每个正式版和内测版都在 GitHub Release 里附带 APK，官网链接到 `releases/latest` 里的 APK 即可。手机 App 的 TSX 改动走 OTA，侧载安装的 App 也能收到。
+- **现在**：完整构建把 APK 放到 GitHub Release，官网使用最近一次有 APK 的正式版。手机 App 的 TSX 改动走 OTA，侧载安装的 App 也能收到。
 - **Google Play 以后要上的话**：用公司注册组织账号。需要邓白氏编码（D-U-N-S，免费申请，最长约 30 天下来）、公司的法定名称、地址、电话要和注册文件完全一致、一个经过验证的官网，以及 25 美元的一次性费用。组织账号**不需要**个人账号那条"12 个测试者、连续 14 天封闭测试"的规定。上架时 NSH 有现成命令：`nsh package --format aab` 加 `nsh publish android`。
 - **要留意的新规**：Google 要求侧载 APK 也来自经过验证的开发者。2026 年 9 月 30 日起在巴西、印尼、新加坡、泰国生效，2027 年起推向全球。即使不上 Google Play，到时也要在 Android Developer Console 做开发者验证、登记包名和签名密钥；没验证的 APK 只能用 ADB 或带警告的"高级流程"安装。这条只管 Google 认证的设备，国内大部分没有 Google 服务的手机不受影响。
 

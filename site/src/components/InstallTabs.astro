@@ -1,0 +1,57 @@
+---
+const en = Astro.url.pathname.startsWith('/en/');
+const tabs = [
+  { id: 'desktop', icon: 'laptop', label: en ? 'Desktop app' : '下载应用' },
+  { id: 'cli', icon: 'terminal', label: en ? 'Install via CLI' : 'CLI 安装' },
+];
+---
+<div class="install">
+  <div role="tablist" aria-label={en ? 'Installation method' : '电脑端安装方式'}>
+    {tabs.map(({ id, icon, label }, i) => (
+      <button type="button" role="tab" id={`${id}-tab`} aria-controls={id} aria-selected={i === 0 ? 'true' : 'false'} tabindex={i === 0 ? 0 : -1}>
+        <img src={`/assets/${icon}.svg`} width="27" height="27" alt="" />{label}
+      </button>
+    ))}
+  </div>
+  <div role="tabpanel" id="desktop" aria-labelledby="desktop-tab" tabindex="0"><slot name="desktop" /></div>
+  <div role="tabpanel" id="cli" aria-labelledby="cli-tab" tabindex="0"><slot name="cli" /></div>
+</div>
+
+<script>
+  const tabs = [...document.querySelectorAll<HTMLButtonElement>('.install [role=tab]')];
+  function select(selected: HTMLButtonElement) {
+    for (const tab of tabs) {
+      const active = tab === selected;
+      tab.setAttribute('aria-selected', String(active));
+      tab.tabIndex = active ? 0 : -1;
+      document.getElementById(tab.getAttribute('aria-controls')!)!.hidden = !active;
+    }
+  }
+  for (const [i, tab] of tabs.entries()) {
+    tab.onclick = () => select(tab);
+    tab.onkeydown = event => {
+      const index = { ArrowLeft: (i + tabs.length - 1) % tabs.length, ArrowRight: (i + 1) % tabs.length,
+        Home: 0, End: tabs.length - 1 }[event.key];
+      if (index === undefined) return;
+      event.preventDefault();
+      select(tabs[index]);
+      tabs[index].focus();
+    };
+  }
+  select(tabs[0]);
+</script>
+
+<style>
+  [role=tablist] { display: flex; gap: 22px; border-bottom: 1px solid var(--line); margin: 15px 0 21px }
+  [role=tab] {
+    display: flex; align-items: center; gap: 7px; cursor: pointer; background: none;
+    color: var(--muted); font: inherit; font-weight: 550; white-space: nowrap;
+    padding: 10px 3px; margin-bottom: -1px; border: 0; border-bottom: 2px solid transparent;
+  }
+  [role=tab]:hover, [aria-selected=true] { color: var(--cyan) }
+  [aria-selected=true] { border-color: var(--cyan) }
+  @media (max-width: 420px) {
+    [role=tablist] { gap: 12px }
+    [role=tab] { font-size: 14px; gap: 4px }
+  }
+</style>

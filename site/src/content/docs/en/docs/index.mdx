@@ -1,0 +1,82 @@
+---
+sidebar:
+  order: 0
+title: Quickstart
+description: Choose one installation method for your computer, install Oarlo on your phone, then scan a code to continue your session.
+---
+
+import InstallTabs from '../../../../components/InstallTabs.astro';
+import Downloads from '../../../../components/Downloads.astro';
+
+## Install on your computer
+
+<InstallTabs>
+  <div slot="desktop">
+    <Downloads device="computer" />
+
+    **macOS**: Double-click the Mac ZIP to extract it. Drag Oarlo into Applications and open it.
+
+    **Windows**: Right-click the Windows ZIP and choose **Extract All**. Keep the extracted folder intact and open `Oarlo.exe` inside it.
+
+    Follow the setup wizard to start the Oarlo service and [connect your coding assistant](/en/docs/agents/). Check your routes and click **Continue**. Leave the QR code visible on the **Pair your first device** screen.
+  </div>
+  <div slot="cli">
+    **For terminal users.** There’s no standalone CLI download yet. These instructions are for Oarlo desktop packages that include a `bin` folder. You don’t need to launch the desktop app.
+
+    **macOS**: Move Oarlo into Applications. In Terminal, run:
+
+    ```bash
+    export PATH="/Applications/Oarlo.app/Contents/MacOS/bin:$PATH"
+    ```
+
+    **Windows**: Extract the entire Windows ZIP. Open PowerShell in the folder containing `Oarlo.exe` and run:
+
+    ```powershell
+    $env:Path = "$(Get-Location)\bin;$env:Path"
+    ```
+
+    This updates the current terminal only. For Claude Code, run `oarlo install` to install the assistant plugin. For other assistants, see [Connect an assistant](/en/docs/agents/).
+
+    Start the service and leave this terminal open:
+
+    ```bash
+    oarlo daemon
+    ```
+
+    Open a second terminal, repeat the path setup for your system and run this command to show the QR code:
+
+    ```bash
+    oarlo pair
+    ```
+
+    See the [CLI reference](/en/docs/cli/) for more commands.
+  </div>
+</InstallTabs>
+
+## Install on your phone
+
+<Downloads device="phone" />
+
+**iPhone**: If you received a test invitation, install TestFlight first. Open your invitation link, tap **Accept**, then **Install**. TestFlight itself doesn’t include Oarlo.
+
+**Android**: Once you have the official APK, open it in Downloads on your phone and follow the prompts. If Android asks for permission to install apps from your browser, you can turn that permission off after installation.
+
+Don’t have the app or an invitation? [Try the home page demo](/?lang=en#demo).
+
+## Pair your phone
+
+1. Connect both devices to the same trusted Wi-Fi. If you closed the QR code, click Oarlo on your computer and choose **Pair device…**.
+2. Open Oarlo on your phone and tap **Scan QR code**. If prompted to use the system camera, scan the code with Camera and tap the link.
+3. Check the computer name, tap **Pair** and wait for the confirmation on your computer.
+
+If the camera isn’t available, [paste a link or enter a six-digit code](/en/docs/pairing/).
+
+## Send your first message
+
+Start a new coding session on your computer. Open the session with the same name in Oarlo on your phone. Try sending:
+
+> Where did we leave off? Just give me a progress update. Don’t change any files yet.
+
+Your message appears in the original session on your computer. If the assistant asks to run a command, check the project and command before tapping **Allow** or **Deny**. You only need to answer on one device.
+
+Keep your computer awake and online when you step away. Set up [remote access](/en/docs/routes/) before switching to cellular.

@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title data-en="Oarlo — Continue your coding session on your phone">Oarlo — 在手机上继续电脑上的编程会话</title>
+  <meta name="description" data-en="Follow your AI coding sessions, reply to messages and approve commands on your phone. Your code runs on your computer." content="用 Oarlo 在手机上继续电脑里的 AI 编程会话。查看进度、回复消息、处理权限请求，代码依然在原来的主机上运行。">
+  <link rel="icon" href="assets/favicon.svg">
+  <link rel="stylesheet" href="/style.css">
+  <script is:inline defer src="/vendor/motion.js"></script>
+  <script is:inline defer src="/lake.js"></script>
+  <script is:inline defer src="/demo.js"></script>
+</head>
+<body>
+  <main>
+    <div class="lake" id="top">
+      <header class="wrap">
+        <a href="#top" aria-label="Oarlo 首页" data-en="Oarlo home"><img class="logo" src="assets/lockup-color.svg" alt="Oarlo"></a>
+        <nav aria-label="官网导航" data-en="Navigation">
+          <a href="#features" data-en="Features">功能介绍</a>
+          <a href="/docs/" data-doc="" data-en="Docs">文档</a>
+          <a href="#faq" data-en="FAQ">常见问题</a>
+        </nav>
+        <div class="utilities">
+          <button id="language" aria-label="切换到英文" data-en="Switch to Chinese">
+            <svg width="18" height="18" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><circle cx="10" cy="10" r="8"/><ellipse cx="10" cy="10" rx="3.5" ry="8"/><path d="M2 10h16"/></svg>
+            <span data-en="中文">EN</span>
+          </button>
+        </div>
+      </header>
+      <section class="hero wrap" aria-labelledby="title">
+        <div class="intro">
+          <div class="landscape" aria-hidden="true">
+            <img class="plate" src="assets/plate.webp" alt="" fetchpriority="high">
+            <img class="boat" src="assets/rowboat.png" alt="">
+            <canvas width="1983" height="233"></canvas>
+            <div class="flock"><i></i><i></i><i></i></div>
+          </div>
+          <button hidden id="pause" aria-label="暂停湖景动画" data-en="Pause landscape animation" aria-pressed="false"></button>
+          <h1 id="title"><span data-en="Step away.">离开电脑，</span><span data-en=" Stay in sync.">在手机上继续</span></h1>
+          <p><span data-en="Your AI coding assistant runs on your computer. ">AI 编程助手在电脑上运行，</span><span data-en="Check progress and approve commands from your phone.">用 Oarlo 在手机上跟进任务、确认命令。</span></p>
+          <div class="actions">
+            <a href="/docs/" data-doc="" class="primary"><span data-en="Get started">开始使用</span> <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 10h14m-6-6 6 6-6 6"/></svg></a>
+            <button id="play" aria-controls="demo">
+              <svg width="18" height="18" viewBox="0 0 18 18" fill="currentColor" aria-hidden="true"><path d="M2 1.5 16 8l-6 1.6-2.4 6.7Z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"/><path d="M4 3q0-2 2-1l10 6q1.5 1 0 2L6 16q-2 1-2-1Z"/></svg>
+              <span>播放演示</span>
+            </button>
+          </div>
+        </div>
+        <section id="demo" aria-label="双端同步演示，不会执行实际命令" data-en="Simulated session on both devices. No commands are executed.">
+          <div class="computer">
+            <div class="claude-window" role="group" aria-label="Claude Code · MacBook Pro">
+              <aside aria-hidden="true">
+                <div class="traffic"><i></i><svg viewBox="0 0 16 16"><rect x="1" y="2" width="14" height="12" rx="2"/><path d="M6 2v12"/></svg></div>
+                <div class="tabs">
+                  <svg viewBox="0 0 16 16"><path d="M3 11a6 6 0 1 1 3 2l-4 1Z"/></svg>
+                  <svg viewBox="0 0 16 16"><path d="m1 4 1 1 2-3M6 4h8M6 8h8M6 12h8M1 8h2M1 12h2"/></svg>
+                  <b><svg viewBox="0 0 16 16"><path d="m5 4-4 4 4 4m6-8 4 4-4 4M9 2 7 14"/></svg>Code</b>
+                </div>
+                <div><svg viewBox="0 0 16 16"><path d="M8 2v12M2 8h12"/></svg><span data-en="New session">新建会话</span></div>
+                <div><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4v4l3 2"/></svg><span data-en="Scheduled">定时任务</span></div>
+                <div><svg viewBox="0 0 16 16"><path d="M2 6h12v8H2ZM5 6V3h6v3M2 9h12"/></svg><span data-en="Customize">自定义</span></div>
+                <small data-en="Sessions">会话</small>
+                <div class="session"><i></i><span data-en="Fix sign-in redirect">修复登录问题</span></div>
+                <div class="recent" data-en="Update navigation">更新导航栏</div>
+                <div class="recent" data-en="Add dark mode">添加深色模式</div>
+                <div class="account"><img src="assets/claude.svg" alt="">Claude</div>
+              </aside>
+              <div class="thread">
+                <div class="thread-title"><strong data-en="Fix sign-in redirect">修复登录问题</strong><svg viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg>
+                  <span>+1 <em>−1</em></span><svg viewBox="0 0 16 16"><rect x="1" y="2" width="14" height="12" rx="2"/><path d="M10 2v12"/></svg></div>
+                <div class="prompt" data-en="Fix the redirect after sign-in.">帮我修复登录后跳转失败的问题</div>
+                <div class="tool-row"><img src="assets/claude.svg" alt=""><span data-en="Read 2 files">读取了 2 个文件</span><svg viewBox="0 0 16 16"><path d="m6 4 4 4-4 4"/></svg></div>
+                <p data-en="I fixed the redirect. I’ll run the sign-in tests next.">已修复登录跳转问题，接下来运行登录测试。</p>
+                <div class="patch">
+                  <div><svg viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg>src/auth/login.ts <span>+1</span><em>−1</em></div>
+                  <code><i>42</i>−  navigate('/home')</code>
+                  <code><i>43</i>   await saveSession(user)</code>
+                  <code><i>44</i>+  navigate('/home')</code>
+                </div>
+                <div class="test-log" aria-hidden="true">
+                  <code>$ pnpm test login</code>
+                  <code data-en="✓ Valid credentials">✓ 验证登录凭据</code>
+                  <code data-en="✓ Session saved">✓ 保存会话</code>
+                  <code data-en="✓ Home redirect">✓ 跳转到首页</code>
+                </div>
+                <div class="permission">
+                  <button id="review" aria-expanded="false" aria-controls="mac-choice">
+                    <span data-en="Awaiting approval">等待确认</span><code>pnpm test login</code>
+                    <svg viewBox="0 0 16 16" aria-hidden="true"><path d="m6 4 4 4-4 4"/></svg>
+                  </button>
+                  <div id="mac-choice" hidden>
+                    <button id="mac-deny" data-en="Deny">拒绝</button>
+                    <button id="mac-allow" data-en="Allow once">允许一次</button>
+                  </div>
+                  <span class="host-status" aria-live="polite"></span>
+                </div>
+                <div class="cc-input" aria-hidden="true">
+                  <span data-en="Reply to Claude…">回复 Claude…</span>
+                  <div><svg viewBox="0 0 16 16"><path d="M8 2v12M2 8h12"/></svg>
+                    <span data-en="Ask permissions">询问权限</span><svg viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg>
+                    <span>Opus</span><svg viewBox="0 0 16 16"><path d="m4 6 4 4 4-4"/></svg>
+                    <svg class="send" viewBox="0 0 16 16"><path d="M8 12V4M4 8l4-4 4 4"/></svg>
+                  </div>
+                </div>
+                <div class="branch" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M1 13V3h5l2 2h7v8Z"/></svg>app
+                  <svg viewBox="0 0 16 16"><circle cx="4" cy="3" r="2"/><circle cx="12" cy="4" r="2"/><circle cx="4" cy="13" r="2"/><path d="M4 5v6m0 0c0-4 8 0 8-5"/></svg>main</div>
+              </div>
+            </div>
+          </div>
+          <div class="phone" id="phone" role="group" aria-label="手机上的 Oarlo" data-en="Oarlo on iPhone">
+            <div class="mobile-header">
+              <img src="assets/app.png" alt="">
+              <div><b>Oarlo</b><small>MacBook Pro · ~/work/app</small></div>
+              <span><svg viewBox="0 0 16 20" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="2" y="1" width="12" height="18" rx="3"/><path d="M6 16h4"/></svg>iPhone</span>
+            </div>
+            <div class="request">
+              <strong data-en="Allow this command?">允许运行命令吗？</strong>
+              <code>pnpm test login</code>
+              <div class="choice">
+                <button id="deny" data-en="Deny">拒绝</button>
+                <button id="allow" data-en="Allow once">允许一次</button>
+              </div>
+            </div>
+            <div class="result" hidden>
+              <strong></strong><p></p><button id="reset" data-en="Try again">重新体验</button>
+            </div>
+          </div>
+          <span class="receipt" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><path d="m5 12 5 5 9-10"/></svg></span>
+        </section>
+      </section>
+    </div>
+    <section class="features wrap" id="features" aria-label="功能介绍" data-en="Features">
+      <article>
+        <img src="assets/messages.svg" alt="">
+        <h2 data-en="One conversation">同一个会话</h2>
+        <p data-en="Messages you send from your phone appear in the session on your computer. Pick up right where you left off when you get back.">从手机发出的消息，会出现在电脑上已打开的会话里。回到桌前，接着上次的进度继续。</p>
+      </article>
+      <article>
+        <img src="assets/laptop.svg" alt="">
+        <h2 data-en="All your hosts in one place">多台主机，一起看</h2>
+        <p data-en="See sessions from your laptop and development server grouped by host. Questions and plans that need your input come first.">笔记本和开发服务器上的会话按主机分组。需要你回答的问题和计划，都排在最前面。</p>
+      </article>
+      <article>
+        <img src="assets/shield-check.svg" alt="">
+        <h2 data-en="Access per device">每台设备，单独授权</h2>
+        <p data-en="Your phone and host verify each other every time they connect. When you switch phones, revoke the old one from your host.">配对后，手机和主机每次连接都会相互验证身份。换了手机，随时可以在主机上撤销旧设备。</p>
+      </article>
+    </section>
+    <section class="wrap split" id="faq">
+      <h2 data-en="Common questions">常见问题</h2>
+      <div>
+        <details><summary data-en="Can I connect away from home?">离开家里的 Wi-Fi 还能用吗？</summary><p data-en="Yes. Set up a route you can reach when you’re away, such as a private network or an encrypted tunnel. Switching networks doesn’t require pairing again.">可以。出门前先配置一条在外也能连通的线路，例如私有网络或加密隧道。换网络后不需要重新配对。</p></details>
+        <details><summary data-en="Can I close my laptop while it works?">电脑合上盖子后，任务还能继续吗？</summary><p data-en="Commands run on your host. If closing the lid puts it to sleep, Oarlo can’t connect. Keep it awake and online for remote access.">代码和命令都在原来的主机上运行。如果合盖让主机进入睡眠，Oarlo 就无法连接。需要远程使用时，请保持主机唤醒并联网。</p></details>
+        <details><summary data-en="What if I approve on both devices?">手机和电脑同时回答，会执行两次吗？</summary><p data-en="Only the first response counts. The other device shows that the request has already been handled.">不会。对于同一个请求，Oarlo 只接受先收到的回答，另一端会显示请求已处理。</p></details>
+        <details><summary data-en="Which coding assistants can I use?">支持哪些编程助手？</summary><p><span data-en="For the current list of supported assistants and how to connect them, see the ">最新的支持列表和各个助手的接入方式，请看</span><a href="/docs/agents/" data-doc="agents/" data-en="assistant guide.">助手接入指南。</a></p></details>
+      </div>
+    </section>
+  </main>
+  <footer class="wrap"><a href="#top" aria-label="Oarlo，回到顶部" data-en="Oarlo, back to top"><img class="logo" src="assets/lockup-color.svg" alt="Oarlo"></a><a href="/docs/troubleshooting/" data-doc="troubleshooting/" data-en="Troubleshooting">故障排查</a></footer>
+</body>
+</html>

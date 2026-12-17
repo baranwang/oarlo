@@ -1,0 +1,82 @@
+---
+sidebar:
+  order: 0
+title: 快速开始
+description: 电脑端选一种安装方式，再在手机上安装 Oarlo。用手机扫一次码，就能接着聊。
+---
+
+import InstallTabs from '../../../components/InstallTabs.astro';
+import Downloads from '../../../components/Downloads.astro';
+
+## 在电脑上安装
+
+<InstallTabs>
+  <div slot="desktop">
+    <Downloads device="computer" />
+
+    **macOS**：拿到 Mac 版 ZIP 后，双击解压，把 Oarlo 拖到「应用程序」，再打开它。
+
+    **Windows**：右键点击 Windows 版 ZIP，选择「全部解压」。保留解压后的完整文件夹，双击里面的 `Oarlo.exe`。
+
+    首次打开时，按向导启动 Oarlo 服务，再[接入你使用的编程助手](/docs/agents/)。检查线路后点「继续」，让电脑停在显示二维码的「配对第一台设备」页面。
+  </div>
+  <div slot="cli">
+    **适合习惯用终端的用户。** 暂未提供独立的 CLI 下载。以下步骤适用于包含 `bin` 目录的 Oarlo 桌面安装包，无需打开桌面应用。
+
+    **macOS**：将 Oarlo 放入「应用程序」，在终端中运行：
+
+    ```bash
+    export PATH="/Applications/Oarlo.app/Contents/MacOS/bin:$PATH"
+    ```
+
+    **Windows**：完整解压 Windows 版 ZIP，在 `Oarlo.exe` 所在文件夹中打开 PowerShell，运行：
+
+    ```powershell
+    $env:Path = "$(Get-Location)\bin;$env:Path"
+    ```
+
+    上面的设置只对当前终端生效。如果使用 Claude Code，先运行 `oarlo install` 安装助手插件。使用其他助手请看[接入编程助手](/docs/agents/)。
+
+    启动 Oarlo 服务，保持这个窗口打开：
+
+    ```bash
+    oarlo daemon
+    ```
+
+    新开一个终端，重复上面对应系统的路径设置，再运行下面的命令显示二维码：
+
+    ```bash
+    oarlo pair
+    ```
+
+    更多操作见[命令行参考](/docs/cli/)。
+  </div>
+</InstallTabs>
+
+## 在手机上安装
+
+<Downloads device="phone" />
+
+**iPhone**：如果你收到的是测试邀请，请先安装 TestFlight，再打开邀请链接，点「接受」和「安装」。TestFlight 本身不包含 Oarlo。
+
+**Android**：拿到官方 APK 后，在手机的「下载」中打开它，按系统提示安装。如果系统要求临时允许浏览器安装应用，完成后可以关闭这项权限。
+
+还没有安装包或邀请？可以先在[首页体验演示](/#demo)。
+
+## 扫码配对
+
+1. 手机和电脑连上同一个可信的 Wi-Fi。如果关掉了二维码窗口，在电脑上点 Oarlo 图标，选「配对设备…」。
+2. 打开手机上的 Oarlo，点「扫描二维码」。若提示使用系统相机，就用相机扫码后点链接。
+3. 核对电脑名称，点「配对」。看到「已配对」就可以开始了。
+
+相机不可用时，可以[粘贴链接或输入六位配对码](/docs/pairing/)。
+
+## 发第一条消息
+
+在电脑上新开一个编程会话。回到手机上的 Oarlo，点开同名会话，试着发送：
+
+> 刚才做到了哪一步？只告诉我进度，先别改文件。
+
+消息会出现在电脑上原来的会话里。助手请求运行命令时，先核对项目和命令，再点「允许」或「拒绝」。在任意一端回答一次就够了。
+
+离开电脑前，请让它保持唤醒和联网。要切换到手机流量，先设置[远程连接](/docs/routes/)。

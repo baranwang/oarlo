@@ -1,0 +1,67 @@
+---
+import { getDocsStaticPaths, getDocsPageProps, getTOC, getSidebar, getPrevNext } from '@cloudflare/nimbus-docs/runtime';
+import '../docs.css';
+
+export const getStaticPaths = getDocsStaticPaths;
+const { entry, Content, headings } = await getDocsPageProps(Astro);
+const { title, description } = entry.data;
+const path = Astro.url.pathname.replace(/\/$/, '');
+const en = path.startsWith('/en/');
+const alternate = (en ? path.slice(3) : `/en${path}`) + '/';
+const home = en ? '/?lang=en' : '/';
+const label = en ? 'Documentation' : '使用文档';
+const sidebar = await getSidebar(path);
+const { prev, next } = await getPrevNext(path, { sidebarTree: sidebar });
+const toc = getTOC(headings);
+---
+<!doctype html>
+<html lang={en ? 'en' : 'zh-CN'}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>{title} · Oarlo {label}</title>
+    <meta name="description" content={description} />
+    <link rel="icon" href="/assets/favicon.svg" />
+    <link rel="alternate" hreflang={en ? 'zh-CN' : 'en'} href={new URL(alternate, Astro.site)} />
+  </head>
+  <body>
+    <header>
+      <div class="bar">
+        <a class="brand" href={home}><img src="/assets/lockup-color.svg" alt="Oarlo" width="90" height="32" /></a>
+        <a href={en ? '/en/docs/' : '/docs/'}>{en ? 'Docs' : '文档'}</a>
+        <a class="lang" href={alternate} lang={en ? 'zh-CN' : 'en'}>{en ? '中文' : 'English'}</a>
+        <a href={home}>{en ? 'Home' : '返回首页'}</a>
+      </div>
+    </header>
+    <main>
+      <nav aria-label={label}>
+        <details open>
+          <summary>{label}</summary>
+          {sidebar.map(item => item.type === 'link' && (
+            <a href={item.href} aria-current={item.isCurrent ? 'page' : undefined}>{item.label}</a>
+          ))}
+        </details>
+      </nav>
+      <article>
+        <h1>{title}</h1>
+        <p class="intro">{description}</p>
+        <Content />
+        <footer>
+          {prev && <a href={prev.href} rel="prev">‹　{prev.label}</a>}
+          {next && <a href={next.href} rel="next">{next.label}　›</a>}
+        </footer>
+      </article>
+      <aside>
+        <strong>{en ? 'On this page' : '本页内容'}</strong>
+        {toc.map(({ slug, text }) => <a href={`#${slug}`}>{text}</a>)}
+      </aside>
+    </main>
+    <script>
+      const menu = document.querySelector('nav details');
+      const compact = matchMedia('(max-width: 760px)');
+      const resize = () => { if (menu instanceof HTMLDetailsElement) menu.open = !compact.matches; };
+      resize();
+      compact.addEventListener('change', resize);
+    </script>
+  </body>
+</html>
