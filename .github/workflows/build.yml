@@ -143,7 +143,7 @@ jobs:
       AZURE_TENANT_ID: ${{ secrets.AZURE_AD_TENANT_ID }}
       WINDOWS_SIGN_ENDPOINT: ${{ vars.WINDOWS_SIGN_ENDPOINT || 'https://eus.codesigning.azure.net/' }}
       WINDOWS_SIGN_ACCOUNT: ${{ vars.WINDOWS_SIGN_ACCOUNT || 'BARANWANG' }}
-      WINDOWS_SIGN_PROFILE: ${{ vars.WINDOWS_SIGN_PROFILE || 'Godwit' }}
+      WINDOWS_SIGN_PROFILE: ${{ vars.WINDOWS_SIGN_PROFILE || 'BaranwangLtd' }}
     defaults:
       run:
         shell: bash

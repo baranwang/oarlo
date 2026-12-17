@@ -157,11 +157,11 @@ gh secret set NSH_UPDATE_KEY < update.secret
 
 ### 6.6 Windows 签名
 
-和 godwit 用同一套 Azure Artifact Signing（账号 `BARANWANG`，证书配置 `Godwit`，证书主体是公司名，不是 App 名）。CI 用 OIDC 登录，不存密码：
+和 godwit 用同一套 Azure Artifact Signing：账号 `BARANWANG`（East US，资源组 `BaranWang`），证书配置 `BaranwangLtd`，用 BARANWANG LTD 已通过的标识验证，是整个公司通用的，godwit 也用它。证书主体是公司名（`CN=BARANWANG LTD, O=BARANWANG LTD, L=London, C=GB`），用户看到的发布者就是它，配置名不会出现在任何地方。账号是 Basic 套餐，每种类型只能有一个配置，所以别再另建；要加配置得升级套餐。签名权限在整个账号上（CI 的服务主体有 "Artifact Signing Certificate Profile Signer"），换配置不用重新授权。CI 用 OIDC 登录，不存密码：
 
 1. 在 Azure 里 godwit 用的那个应用注册（Microsoft Entra ID → 应用注册）下，「证书和密码 → 联合凭据」加一条 GitHub Actions 凭据：组织 `baranwang`，仓库 `oarlo`，实体类型「分支」，分支 `main`。godwit 那条只信任 godwit 仓库。
 2. 把同样的两个 ID 存到本仓库：`gh secret set AZURE_AD_APPLICATION_CLIENT_ID`、`gh secret set AZURE_AD_TENANT_ID`（值和 godwit 里的一样）。
-3. 想给 Oarlo 单独建证书配置的话，建好后设变量 `WINDOWS_SIGN_PROFILE`；默认用 `Godwit`。
+3. 配置名默认 `BaranwangLtd`；要换就设变量 `WINDOWS_SIGN_PROFILE`（和 `WINDOWS_SIGN_ACCOUNT`、`WINDOWS_SIGN_ENDPOINT`）。
 
 没配这两个 secret 时，Windows job 照常出包，只是不签名，日志里会有提示。签名覆盖 zip 里所有 `.exe` 和 `.dll`（`Oarlo.exe` 和 `bin/oarlo.exe`），由 `scripts/release/windows-zip.py` 和 `scripts/release/sign-windows.ps1` 完成，签好再打包，更新清单记录的是签名后的 SHA-256。
 
