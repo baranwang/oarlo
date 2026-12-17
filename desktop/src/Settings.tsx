@@ -1,80 +1,140 @@
-// The settings window, 820×560: a sidebar of pages and the page. docs/design/desktop.md §5;
-// Figma Desktop "窗口". Routes live in Routes.tsx.
+// The settings window, 820×560. docs/design/desktop.md §5; Figma Desktop "窗口" (155:997).
+// Sidebar: Window / Sidebar 150:306 (a 200-wide card inset 7, the traffic lights inside it);
+// content: a 52 toolbar, then a body 24 in. Routes live in Routes.tsx, the pairing panel in PairPanel.tsx.
+import { Canvas, cleanup, Clipboard, colorScheme, Image, Scroll, signal, Storage, Text, View } from "nsh";
 import type { CanvasRenderingContext2D } from "nsh";
-import { Canvas, cleanup, Clipboard, colorScheme, Scroll, signal, Storage, Text, View } from "nsh";
-import { AlertDialog, Dialog, Input, Select } from "nsh/base";
+import { AlertDialog, Dialog, Input } from "nsh/base";
 import { Application } from "nsh/desktop";
 import { setLocale, t } from "nsh/i18n";
 import { act, finishSetup, problems, request, serviceOn, setupDone, state, type Device } from "./state";
-import { Brand, Button, day, deviceLine, DeviceIcon, Dot, Group, GroupTitle, HostIcon, Kubai, Link, PageHeader, ProblemRow, problemText, Row, routeAddress, routeName, routeTitle, Toggle } from "./ui";
+import {
+  AgentTile, Brand, Button, Chevron, Dot, DeviceIcon, deviceLine, day, FormRow, Group, GroupHeader, HostIcon, Icon, isTablet,
+  Kubai, Link, ListRow, MONO, PageHeader, Popup, ProblemRow, problemText, routeAddress, routeName, routeTitle, Tile, Toggle,
+} from "./ui";
 import { page, pairingSheet, type PageName } from "./windows";
 import { PairPanel } from "./PairPanel";
 import { RoutesPage, RouteRows } from "./Routes";
 import type { KubaiName } from "./icons";
 
-const NAV: { id: PageName; icon: KubaiName; gap?: boolean }[] = [
-  { id: "overview", icon: "layout-dashboard" },
-  { id: "devices", icon: "tablet-smartphone" },
-  { id: "routes", icon: "route" },
-  { id: "agents", icon: "bot" },
-  { id: "activity", icon: "history", gap: true },
-  { id: "general", icon: "settings" },
+import phoneLine from "../assets/icons/smartphone-line.svg";
+import tabletLine from "../assets/icons/tablet-line.svg";
+import macbookLine from "../assets/icons/macbook-line.svg";
+import allowedIcon from "../assets/icons/checkbox-circle-line.svg";
+import deniedIcon from "../assets/icons/close-circle-line.svg";
+import answeredIcon from "../assets/icons/question-answer-line.svg";
+import sentIcon from "../assets/icons/send-plane-line.svg";
+import stoppedIcon from "../assets/icons/stop-circle-line.svg";
+import connectedIcon from "../assets/icons/links-line.svg";
+import disconnectedIcon from "../assets/icons/link-unlink.svg";
+import checkIcon from "../assets/icons/check-line.svg";
+
+// ---- sidebar (150:306) ----
+
+const NAV: { id: PageName; icon: KubaiName }[][] = [
+  [{ id: "overview", icon: "layout-dashboard" }],
+  [
+    { id: "devices", icon: "tablet-smartphone" },
+    { id: "routes", icon: "route" },
+    { id: "agents", icon: "bot" },
+  ],
+  [
+    { id: "activity", icon: "history" },
+    { id: "general", icon: "settings" },
+  ],
 ];
 
 const routeProblems = () => problems().filter((p) => p.code !== "port_in_use").length;
 
+/** A page in the sidebar: 30 tall, 8 in, a 20 tile with the 24 icon; the icon plays on hover. */
+function SidebarItem(props: { id: PageName; icon: KubaiName }) {
+  const hovered = signal(false);
+  const selected = () => page() === props.id;
+  return (
+    <View
+      role="tab"
+      testID={`nav-${props.id}`}
+      accessibilityLabel={t(`nav.${props.id}`)}
+      accessibilityState={{ selected: selected() }}
+      onPress={() => page.set(props.id)}
+      onMouseEnter={() => hovered.set(true)}
+      onMouseLeave={() => hovered.set(false)}
+      class={`h-[30px] flex-row items-center gap-2 rounded-lg px-2 ${selected() ? "bg-fill-selected" : ""}`}
+    >
+      <Tile size={20}>
+        <Kubai name={props.icon} size={24} hover={hovered()} />
+      </Tile>
+      <Text class="flex-1 text-[13px] leading-[18px] text-foreground">{t(`nav.${props.id}`)}</Text>
+      <If when={props.id === "routes" && routeProblems() > 0}>
+        <View class="h-4 min-w-4 items-center justify-center rounded-lg bg-destructive px-[5px]">
+          <Text class="text-[11px] leading-[14px] font-semibold text-white">{routeProblems()}</Text>
+        </View>
+      </If>
+    </View>
+  );
+}
+
 function Sidebar() {
   const st = () => state();
+  const hostHover = signal(false);
   return (
-    <View class="m-2 mr-0 w-[200px] gap-0.5 rounded-[10px] border border-hairline bg-fill-hover px-2 pb-2 pt-11">
-      <View class="flex-row items-center gap-2.5 px-2 pb-3 pt-1">
-        <HostIcon kind={st()?.status?.host.kind} size={30} />
-        <View class="flex-1">
-          <Text class="line-clamp-1 text-[13px] font-semibold text-foreground">{st()?.status?.host.name ?? "Oarlo"}</Text>
-          <View class="flex-row items-center gap-1">
+    <View class="m-[7px] mr-0 w-[200px] gap-0.5 rounded-xl border border-hairline bg-sidebar px-2 py-3" desktop={{ windowDrag: true }}>
+      {/* The system's traffic lights sit here (titleBar.controlsOffset in windows.ts), then 18. */}
+      <View class="h-[18px]" />
+      <View class="h-[18px]" />
+      <View onMouseEnter={() => hostHover.set(true)} onMouseLeave={() => hostHover.set(false)} class="flex-row items-center gap-2.5 px-1.5 py-1">
+        <Tile size={32}>
+          <HostIcon kind={st()?.status?.host.kind} size={36} hover={hostHover()} />
+        </Tile>
+        <View class="flex-1 gap-px">
+          <Text class="line-clamp-1 text-[13px] leading-[18px] font-semibold text-foreground">{st()?.status?.host.name ?? "Oarlo"}</Text>
+          <View class="flex-row items-center gap-[5px]">
             <Dot tone={serviceOn() ? "success" : "idle"} />
-            <Text class="text-[11px] text-text-secondary">{serviceOn() ? t("service.running_short") : t("service.off")}</Text>
+            <Text class="text-[11px] leading-[14px] text-text-secondary">{serviceOn() ? t("service.running_short") : t("service.off")}</Text>
           </View>
         </View>
       </View>
+      <View class="h-2.5" />
       <Each of={NAV}>
-        {(n) => (
-          <View class={n().gap ? "mt-3" : ""}>
-            <View
-              role="button"
-              testID={`nav-${n().id}`}
-              accessibilityLabel={t(`nav.${n().id}`)}
-              onPress={() => page.set(n().id)}
-              class={`h-7 flex-row items-center gap-2 rounded-[6px] px-2 ${page() === n().id ? "bg-fill-selected" : "hover:bg-fill-hover"}`}
-            >
-              <Kubai name={n().icon} size={18} />
-              <Text class="flex-1 text-[13px] text-foreground">{t(`nav.${n().id}`)}</Text>
-              <If when={n().id === "routes" && routeProblems() > 0}>
-                <View class="h-4 min-w-4 items-center justify-center rounded-full bg-destructive px-1">
-                  <Text class="text-[10px] font-semibold text-white">{routeProblems()}</Text>
-                </View>
-              </If>
-            </View>
-          </View>
+        {(group, i) => (
+          <>
+            <If when={i() > 0}>
+              <View class="h-2" />
+            </If>
+            <Each of={group()}>{(n) => <SidebarItem id={n().id} icon={n().icon} />}</Each>
+          </>
         )}
       </Each>
     </View>
   );
 }
 
-// ---- overview ----
+/** A page's scrolling body: 24 in, 2 above, 24 below, 6 between blocks. */
+const Body = (props: { children: any }) => (
+  <Scroll class="flex-1" contentClass="gap-1.5 px-6 pb-6 pt-0.5">
+    {props.children}
+  </Scroll>
+);
 
-/** Line colors for the diagram (Canvas draws with values, not classes): the live, idle and destructive tokens. */
+// ---- overview (155:998) ----
+
+/** The diagram's line colors (Canvas draws with values): live, the idle line, destructive. */
 const ink = () =>
   colorScheme() === "dark"
-    ? { live: "#2b7fff", idle: "rgba(245,245,245,0.3)", bad: "#ff6467" }
-    : { live: "#2b7fff", idle: "rgba(24,24,27,0.3)", bad: "#e7000b" };
+    ? { live: "#2b7fff", idle: "rgba(245,245,245,0.28)", bad: "#ff6467" }
+    : { live: "#2b7fff", idle: "rgba(24,24,27,0.22)", bad: "#e7000b" };
 
-/** Devices — routes — this host — agents, as in the Figma overview: the route in use solid, usable ones dashed, broken ones red. */
+/**
+ * Connection Diagram (151:401), 516×128: devices (124×40) — routes (112×28) — this host (a 60
+ * circle) — agents (116×28). The route in use is a solid live line, usable ones dashed, broken ones red.
+ */
 function Diagram() {
-  const W = 520;
-  const H = 120;
-  const devices = () => (state()?.devices ?? []).slice(0, 3);
+  const W = 516;
+  const H = 128;
+  const DEV = { w: 124, h: 40, step: 54 };
+  const ROUTE = { x: 162, w: 112, h: 28, step: 46 };
+  const HOST = { x: 308, y: 30, d: 60 };
+  const AGENT = { x: 400, w: 116, h: 28, step: 46 };
+  const devices = () => (state()?.devices ?? []).slice(0, 2);
   const routes = () => (state()?.routes ?? []).filter((r) => !r.off).slice(0, 3);
   const agents = () => {
     const a = state()?.agents;
@@ -84,8 +144,8 @@ function Diagram() {
     if (a?.codex_cli) out.push({ name: "Codex CLI", brand: "codex" });
     return out.slice(0, 3);
   };
-  const y = (i: number, n: number) => H / 2 + (i - (n - 1) / 2) * 40;
-  const host = { cx: 300, cy: H / 2 - 8, r: 26 };
+  const cy = (i: number, n: number, step: number) => H / 2 + (i - (n - 1) / 2) * step;
+  const hostCy = HOST.y + HOST.d / 2;
   const draw = (cx: CanvasRenderingContext2D) => {
     const c = ink();
     const curve = (x1: number, y1: number, x2: number, y2: number, color: string, dashed: boolean) => {
@@ -102,27 +162,30 @@ function Diagram() {
     devices().forEach((d, i) => {
       rs.forEach((r, j) => {
         const used = d.online && r.state === "in_use" && routeName(d.route) === routeTitle(r);
-        curve(112, y(i, devices().length), 150, y(j, rs.length), used ? c.live : c.idle, !used);
+        curve(DEV.w, cy(i, devices().length, DEV.step), ROUTE.x, cy(j, rs.length, ROUTE.step), used ? c.live : c.idle, !used);
       });
     });
     rs.forEach((r, j) => {
       const tone = r.state === "unreachable" ? c.bad : r.state === "in_use" ? c.live : c.idle;
-      curve(250, y(j, rs.length), host.cx - host.r, host.cy, tone, r.state !== "in_use");
+      curve(ROUTE.x + ROUTE.w, cy(j, rs.length, ROUTE.step), HOST.x, hostCy, tone, r.state !== "in_use");
     });
-    agents().forEach((_, k) => curve(host.cx + host.r, host.cy, 380, y(k, agents().length), c.idle, false));
+    agents().forEach((_, k) => curve(HOST.x + HOST.d, hostCy, AGENT.x, cy(k, agents().length, AGENT.step), c.idle, false));
   };
   return (
     <View testID="diagram" style={{ width: W, height: H }} class="self-center">
       <Canvas draw={draw} style={{ position: "absolute", left: 0, top: 0, width: W, height: H }} />
       <Each of={devices()} key={(d) => d.id}>
         {(d, i) => (
-          <View style={{ position: "absolute", left: 0, top: y(i(), devices().length) - 16, width: 112, height: 32 }} class="flex-row items-center gap-1.5 rounded-[6px] border border-hairline bg-surface px-2">
-            <DeviceIcon device={d()} size={14} />
-            <View class="flex-1">
-              <Text class="line-clamp-1 text-[11px] text-foreground">{d().name}</Text>
+          <View
+            style={{ position: "absolute", left: 0, top: cy(i(), devices().length, DEV.step) - DEV.h / 2, width: DEV.w, height: DEV.h }}
+            class="flex-row items-center gap-[5px] overflow-hidden rounded-[9px] border border-edge bg-surface pl-[7px] pr-1.5"
+          >
+            <Icon src={isTablet(d()) ? tabletLine : phoneLine} class={`h-3.5 w-3.5 ${d().online ? "tint-foreground" : "tint-text-secondary"}`} />
+            <View class="flex-1 gap-px">
+              <Text class={`line-clamp-1 text-[12px] leading-4 ${d().online ? "text-foreground" : "text-text-secondary"}`}>{d().name}</Text>
               <View class="flex-row items-center gap-1">
-                <Dot tone={d().online ? "success" : "idle"} />
-                <Text class="text-[9px] text-text-tertiary">{d().online ? t("dev.state_online") : t("dev.state_offline")}</Text>
+                <Dot tone={d().online ? "success" : "idle"} size={5} />
+                <Text class={`text-[10px] leading-[13px] ${d().online ? "text-text-secondary" : "text-text-tertiary"}`}>{d().online ? t("dev.state_online") : t("dev.state_offline")}</Text>
               </View>
             </View>
           </View>
@@ -131,25 +194,32 @@ function Diagram() {
       <Each of={routes()} key={(r) => r.url}>
         {(r, j) => (
           <View
-            style={{ position: "absolute", left: 150, top: y(j(), routes().length) - 12, width: 100, height: 24 }}
-            class={`flex-row items-center gap-1.5 rounded-[6px] border px-2 ${r().state === "unreachable" ? "border-destructive bg-destructive-surface" : r().state === "in_use" ? "border-live bg-surface" : "border-hairline bg-surface"}`}
+            style={{ position: "absolute", left: ROUTE.x, top: cy(j(), routes().length, ROUTE.step) - ROUTE.h / 2, width: ROUTE.w, height: ROUTE.h }}
+            class={`flex-row items-center gap-1.5 overflow-hidden rounded-[9px] border px-2 ${
+              r().state === "unreachable" ? "border-destructive bg-destructive-surface" : r().state === "in_use" ? "border-live bg-live-surface" : "border-edge bg-surface"
+            }`}
           >
             <Dot tone={r().state === "unreachable" ? "destructive" : r().state === "in_use" ? "live" : "success"} />
-            <Text class="line-clamp-1 text-[11px] text-foreground">{routeTitle(r())}</Text>
+            <Text class="line-clamp-1 text-[12px] leading-4 text-foreground">{routeTitle(r())}</Text>
           </View>
         )}
       </Each>
-      <View style={{ position: "absolute", left: host.cx - host.r, top: host.cy - host.r, width: host.r * 2, height: host.r * 2 }} class="items-center justify-center rounded-full bg-foreground">
-        <Kubai name="laptop" size={26} />
+      <View style={{ position: "absolute", left: HOST.x, top: HOST.y, width: HOST.d, height: HOST.d }} class="items-center justify-center rounded-full bg-contrast">
+        <Icon src={macbookLine} class="h-6 w-6 tint-on-contrast" />
       </View>
-      <Text style={{ position: "absolute", left: host.cx - 60, top: host.cy + host.r + 4, width: 120 }} class="text-center text-[11px] font-semibold text-foreground">
+      <Text style={{ position: "absolute", left: HOST.x - 40, top: 96, width: HOST.d + 80 }} class="line-clamp-1 text-center text-[11px] leading-[14px] font-semibold text-foreground">
         {state()?.status?.host.name ?? ""}
       </Text>
       <Each of={agents()}>
         {(a, k) => (
-          <View style={{ position: "absolute", left: 380, top: y(k(), agents().length) - 13, width: 112, height: 26 }} class="flex-row items-center gap-1.5 rounded-[6px] border border-hairline bg-surface px-2">
-            <Brand name={a().brand} size={16} />
-            <Text class="line-clamp-1 text-[11px] text-foreground">{a().name}</Text>
+          <View
+            style={{ position: "absolute", left: AGENT.x, top: cy(k(), agents().length, AGENT.step) - AGENT.h / 2, width: AGENT.w, height: AGENT.h }}
+            class="flex-row items-center gap-1.5 overflow-hidden rounded-[9px] border border-edge bg-surface px-2"
+          >
+            <Tile size={14}>
+              <Brand name={a().brand} size={22} />
+            </Tile>
+            <Text class="line-clamp-1 text-[12px] leading-4 text-foreground">{a().name}</Text>
           </View>
         )}
       </Each>
@@ -166,28 +236,46 @@ function verdict(): string {
   return t("ov.route_down", { route: p[0].label || routeAddress(p[0].url ?? "") });
 }
 
-function DeviceRows(props: { devices: Device[]; onPress?: () => void }) {
+/** Device Row (Window, 147:128): name 13/18, status line 11/14 with its dot; paired date, then a chevron or Revoke. */
+function DeviceRow(props: { d: Device; last: boolean; onPress?: () => void; onRevoke?: () => void }) {
   return (
-    <Each of={props.devices} key={(d) => d.id}>
-      {(d, i) => <Row title={d().name} detail={deviceLine(d())} icon={<DeviceIcon device={d()} />} chevron={!!props.onPress} onPress={props.onPress} last={i() === props.devices.length - 1} />}
-    </Each>
+    <ListRow testID={`device-${props.d.id}`} label={props.d.name} gap={10} onPress={props.onPress} last={props.last} icon={(h) => <DeviceIcon device={props.d} size={28} hover={h} />}>
+      <View class="gap-0.5">
+        <Text class="line-clamp-1 text-[13px] leading-[18px] text-foreground">{props.d.name}</Text>
+        <View class="flex-row items-center gap-[5px]">
+          <Dot tone={props.d.online ? "success" : "idle"} />
+          <Text class="text-[11px] leading-[14px] text-text-secondary">{deviceLine(props.d)}</Text>
+        </View>
+      </View>
+      <View class="flex-1" />
+      <If when={props.onRevoke}>
+        <Text class="text-[11px] leading-[14px] text-text-tertiary">{t("dev.paired", { date: day(props.d.paired_at) })}</Text>
+        <Button label={t("dev.revoke")} onPress={props.onRevoke!} testID={`revoke-${props.d.id}`} />
+      </If>
+      <If when={props.onPress}>
+        <Chevron />
+      </If>
+    </ListRow>
   );
 }
 
 function Overview() {
   const st = () => state();
+  const devices = () => st()?.devices ?? [];
   return (
-    <Scroll class="flex-1" contentClass="gap-1 px-5 pb-6">
-      <View class="gap-1 rounded-[12px] bg-fill-hover p-5">
-        <Text testID="verdict" class="text-[20px] font-semibold text-foreground">{verdict()}</Text>
-        <Text class="pb-3 text-[11px] text-text-secondary">
+    <Body>
+      <View class="rounded-xl bg-fill-hover px-5 pb-[18px] pt-4">
+        <Text testID="verdict" class="text-[20px] leading-[26px] font-semibold text-foreground">{verdict()}</Text>
+        <View class="h-[3px]" />
+        <Text class="text-[12px] leading-4 text-text-secondary">
           {serviceOn() ? t("ov.subtitle", { host: st()?.status?.host.name ?? "", port: st()?.status?.port ?? 7600 }) : t("ov.subtitle_off", { host: st()?.status?.host.name ?? "" })}
         </Text>
+        <View class="h-4" />
         <Diagram />
       </View>
       <Each of={problems()}>
         {(p) => (
-          <View class="pt-3">
+          <View class="pt-1.5">
             <ProblemRow
               text={problemText(p())}
               action={p().code === "port_in_use" ? t("service.change_port") : t("common.check_again")}
@@ -196,25 +284,27 @@ function Overview() {
           </View>
         )}
       </Each>
-      <GroupTitle title={t("nav.routes")} />
+      <GroupHeader title={t("nav.routes")} />
       <Group>
         <RouteRows compact onOpen={() => page.set("routes")} />
       </Group>
-      <If when={(st()?.devices ?? []).length > 0}>
-        <GroupTitle title={t("nav.devices")} />
+      <If when={devices().length > 0}>
+        <GroupHeader title={t("nav.devices")} />
         <Group>
-          <DeviceRows devices={st()?.devices ?? []} onPress={() => page.set("devices")} />
+          <Each of={devices()} key={(d) => d.id}>
+            {(d, i) => <DeviceRow d={d()} last={i() === devices().length - 1} onPress={() => page.set("devices")} />}
+          </Each>
         </Group>
       </If>
-      <GroupTitle title={t("nav.agents")} />
+      <GroupHeader title={t("nav.agents")} />
       <Group>
         <AgentRows compact />
       </Group>
-    </Scroll>
+    </Body>
   );
 }
 
-// ---- devices ----
+// ---- devices (155:1603) ----
 
 function Devices() {
   const revoke = async (d: Device) => {
@@ -232,125 +322,138 @@ function Devices() {
   return (
     <>
       <PageHeader title={t("nav.devices")} right={<Button label={t("menu.pair")} onPress={() => pairingSheet.set(true)} testID="pair" />} />
-      <Scroll class="flex-1" contentClass="px-5 pb-6">
+      <Body>
         <If
           when={list().length > 0}
           else={
             <View testID="devices-empty" class="items-center gap-3 pt-24">
               <Kubai name="tablet-smartphone" size={48} />
-              <Text class="text-center text-[13px] text-text-secondary">{t("dev.empty")}</Text>
-              <Button label={t("menu.pair")} primary onPress={() => pairingSheet.set(true)} />
+              <Text class="text-center text-[13px] leading-[18px] text-text-secondary">{t("dev.empty")}</Text>
+              <Button label={t("menu.pair")} kind="prominent" onPress={() => pairingSheet.set(true)} />
             </View>
           }
         >
           <Group testID="device-list">
             <Each of={list()} key={(d) => d.id}>
-              {(d, i) => (
-                <Row
-                  title={d().name}
-                  detail={deviceLine(d())}
-                  icon={<DeviceIcon device={d()} />}
-                  right={
-                    <View class="flex-row items-center gap-3">
-                      <Text class="text-[11px] text-text-tertiary">{t("dev.paired", { date: day(d().paired_at) })}</Text>
-                      <Button label={t("dev.revoke")} onPress={() => void revoke(d())} testID={`revoke-${d().id}`} />
-                    </View>
-                  }
-                  last={i() === list().length - 1}
-                />
-              )}
+              {(d, i) => <DeviceRow d={d()} last={i() === list().length - 1} onRevoke={() => void revoke(d())} />}
             </Each>
           </Group>
         </If>
-      </Scroll>
+      </Body>
     </>
   );
 }
 
-// ---- agents ----
+// ---- agents (156:2183) ----
+
+/** Agent Row (148:558): a bordered 24 tile with the brand, name (and a note), status, one button. */
+function AgentRow(props: {
+  brand: "claude" | "codex";
+  name: string;
+  note?: string;
+  line?: string;
+  mono?: boolean;
+  status: string;
+  tone?: "attention" | "destructive";
+  button?: any;
+  last?: boolean;
+}) {
+  return (
+    <ListRow gap={10} last={props.last} label={props.name} icon={() => <AgentTile brand={props.brand} />}>
+      <View class="flex-1 gap-0.5">
+        <View class="flex-row items-center gap-1.5">
+          <Text class="text-[13px] leading-[18px] text-foreground">{props.name}</Text>
+          <If when={props.note}>
+            <Text class="text-[11px] leading-[14px] text-text-tertiary">{props.note}</Text>
+          </If>
+        </View>
+        <If when={props.line}>
+          <Text class="text-[11px] leading-[14px] text-text-secondary" style={props.mono ? MONO : undefined}>
+            {props.line}
+          </Text>
+        </If>
+      </View>
+      <Text class={`text-[13px] leading-[18px] ${props.tone === "attention" ? "text-attention-text" : props.tone === "destructive" ? "text-destructive" : "text-text-secondary"}`}>{props.status}</Text>
+      {props.button}
+    </ListRow>
+  );
+}
 
 function AgentRows(props: { compact?: boolean }) {
   const a = () => state()?.agents;
   const busy = signal(false);
   const error = signal<string | null>(null);
+  const copied = signal(false);
   const install = async () => {
     busy.set(true);
     error.set(await act("install"));
     busy.set(false);
   };
+  const ask = async (title: string, body: string, button: string, role: "default" | "destructive") =>
+    (
+      await AlertDialog.show({
+        title,
+        description: body,
+        actions: [
+          { id: "cancel", label: t("common.cancel"), role: "cancel" },
+          { id: "ok", label: button, role },
+        ],
+      })
+    ).action === "ok";
   const uninstall = async () => {
-    const r = await AlertDialog.show({
-      title: t("ag.uninstall_title"),
-      description: t("ag.uninstall_body"),
-      actions: [
-        { id: "cancel", label: t("common.cancel"), role: "cancel" },
-        { id: "ok", label: t("ag.uninstall"), role: "destructive" },
-      ],
-    });
-    if (r.action === "ok") error.set(await act("uninstall_plugin"));
+    if (await ask(t("ag.uninstall_title"), t("ag.uninstall_body"), t("ag.uninstall"), "destructive")) error.set(await act("uninstall_plugin"));
   };
   const connect = async () => {
-    const r = await AlertDialog.show({
-      title: t("ag.reopen_title"),
-      description: t("ag.reopen_body"),
-      actions: [
-        { id: "cancel", label: t("common.cancel"), role: "cancel" },
-        { id: "ok", label: t("ag.reopen"), role: "default" },
-      ],
-    });
-    if (r.action === "ok") error.set(await act("codex_desktop"));
+    if (await ask(t("ag.reopen_title"), t("ag.reopen_body"), t("ag.reopen"), "default")) error.set(await act("codex_desktop"));
   };
-  const claudeState = () => (busy() ? t("ag.installing") : error() && !a()?.claude.plugin ? t("ag.failed") : a()?.claude.plugin ? t("ag.installed") : t("ag.not_installed"));
-  const codexState = () =>
-    !a()?.chatgpt.installed ? t("ag.chatgpt_missing") : a()?.chatgpt.connected ? t("ag.connected") : a()?.chatgpt.busy ? t("ag.cant_now") : t("ag.not_connected");
-  const copied = signal(false);
   const copyCli = async () => {
     await Clipboard.writeText("codex --remote unix://");
     copied.set(true);
     setTimeout(() => copied.set(false), 1500);
   };
+  const failed = () => !!error() && !a()?.claude.plugin;
+  const claudeState = () => (busy() ? t("ag.installing") : failed() ? t("ag.failed") : a()?.claude.plugin ? t("ag.installed") : t("ag.not_installed"));
+  const codexBusy = () => !!a()?.chatgpt.busy && !a()?.chatgpt.connected;
+  const codexState = () => (!a()?.chatgpt.installed ? t("ag.chatgpt_missing") : a()?.chatgpt.connected ? t("ag.connected") : codexBusy() ? t("ag.cant_now") : t("ag.not_connected"));
   return (
     <>
-      <Row
-        title="Claude Code"
-        icon={<Brand name="claude" size={20} />}
-        detail={error() && !props.compact ? error()! : undefined}
-        right={
-          <View class="flex-row items-center gap-3">
-            <Text class={`text-[12px] ${error() && !a()?.claude.plugin ? "text-destructive" : "text-text-secondary"}`}>{claudeState()}</Text>
-            <If when={!props.compact}>
-              <If when={a()?.claude.plugin} else={<Button label={error() ? t("common.retry") : t("ag.install")} primary={!error()} loading={busy()} onPress={() => void install()} testID="install-plugin" />}>
-                <Button label={t("ag.uninstall")} onPress={() => void uninstall()} />
-              </If>
+      <AgentRow
+        brand="claude"
+        name="Claude Code"
+        line={failed() && !props.compact ? (error() ?? undefined) : undefined}
+        status={claudeState()}
+        tone={failed() ? "destructive" : undefined}
+        button={
+          <If when={!props.compact}>
+            <If when={a()?.claude.plugin} else={<Button label={failed() ? t("common.retry") : t("ag.install")} kind={failed() ? "bordered" : "prominent"} loading={busy()} onPress={() => void install()} testID="install-plugin" />}>
+              <Button label={t("ag.uninstall")} onPress={() => void uninstall()} />
             </If>
-          </View>
+          </If>
         }
       />
-      <Row
-        title={t("ag.codex")}
+      <AgentRow
+        brand="codex"
+        name={t("ag.codex")}
         note={t("ag.chatgpt_app")}
-        icon={<Brand name="codex" size={20} />}
-        detail={!props.compact && a()?.chatgpt.busy && !a()?.chatgpt.connected ? t("ag.busy") : undefined}
-        right={
-          <View class="flex-row items-center gap-3">
-            <Text class={`text-[12px] ${a()?.chatgpt.busy && !a()?.chatgpt.connected ? "text-attention-text" : "text-text-secondary"}`}>{codexState()}</Text>
-            <If when={!props.compact && a()?.chatgpt.installed && !a()?.chatgpt.connected}>
-              <Button label={t("ag.connect")} disabled={a()?.chatgpt.busy} onPress={() => void connect()} testID="connect-chatgpt" />
-            </If>
-          </View>
+        line={!props.compact && codexBusy() ? t("ag.busy") : undefined}
+        status={codexState()}
+        tone={codexBusy() ? "attention" : undefined}
+        button={
+          <If when={!props.compact && a()?.chatgpt.installed && !a()?.chatgpt.connected}>
+            <Button label={t("ag.connect")} disabled={codexBusy()} onPress={() => void connect()} testID="connect-chatgpt" />
+          </If>
         }
       />
-      <Row
-        title="Codex CLI"
-        icon={<Brand name="codex" size={20} />}
-        detail={props.compact ? undefined : "codex --remote unix://"}
-        right={
-          <View class="flex-row items-center gap-3">
-            <Text class="text-[12px] text-text-secondary">{a()?.codex_cli ? t("ag.cli_ready") : t("ag.cli_missing")}</Text>
-            <If when={!props.compact}>
-              <Button label={copied() ? t("common.copied") : t("common.copy")} onPress={() => void copyCli()} />
-            </If>
-          </View>
+      <AgentRow
+        brand="codex"
+        name="Codex CLI"
+        line={props.compact ? undefined : "codex --remote unix://"}
+        mono
+        status={a()?.codex_cli ? t("ag.cli_ready") : t("ag.cli_missing")}
+        button={
+          <If when={!props.compact}>
+            <Button label={copied() ? t("common.copied") : t("common.copy")} onPress={() => void copyCli()} />
+          </If>
         }
         last
       />
@@ -363,30 +466,44 @@ function Agents() {
   return (
     <>
       <PageHeader title={t("nav.agents")} />
-      <Scroll class="flex-1" contentClass="gap-2 px-5 pb-6">
-        <View class="flex-row items-center gap-1.5 px-1">
+      <Body>
+        <View class="h-[26px] flex-row items-center gap-[5px] px-1">
           <Dot tone="live" />
-          <Text class="text-[12px] text-text-secondary">{t("ag.summary", { running: s()?.running ?? 0, waiting: s()?.waiting ?? 0 })}</Text>
+          <Text class="text-[12px] leading-4 text-text-secondary">{t("ag.running", { n: s()?.running ?? 0 })}</Text>
+          <Text class="text-[12px] leading-4 text-text-secondary">·</Text>
+          <Dot tone="attention" />
+          <Text class={`text-[12px] leading-4 ${(s()?.waiting ?? 0) > 0 ? "text-attention-text" : "text-text-secondary"}`}>{t("ag.waiting", { n: s()?.waiting ?? 0 })}</Text>
         </View>
         <Group>
           <AgentRows />
         </Group>
-      </Scroll>
+      </Body>
     </>
   );
 }
 
-// ---- activity ----
+// ---- activity (157:2331) ----
 
 type Entry = { ts: number; device: string; device_name: string; action: string; session: string; detail: string };
+const ACTIONS = ["allowed", "denied", "answered", "sent", "stopped", "connected", "disconnected"] as const;
+const ACTION_ICON: Record<string, any> = {
+  allowed: allowedIcon,
+  denied: deniedIcon,
+  answered: answeredIcon,
+  sent: sentIcon,
+  stopped: stoppedIcon,
+  connected: connectedIcon,
+  disconnected: disconnectedIcon,
+};
 
+/** Activity Row (150:305): time, device, action, session, details at 48/112/116/102/rest; 36 tall. */
 function Activity() {
   const entries = signal<Entry[]>([]);
-  const device = signal<string | null>(null);
-  const action = signal<string | null>(null);
+  const device = signal("all");
+  const action = signal("all");
   const load = async () => {
     try {
-      const r = await request("activity", { device: device() ?? undefined, action: action() ?? undefined });
+      const r = await request("activity", { device: device() === "all" ? undefined : device(), action: action() === "all" ? undefined : action() });
       entries.set(r.activity ?? []);
     } catch {
       entries.set([]);
@@ -411,56 +528,72 @@ function Activity() {
     return out;
   };
   const time = (e: Entry) => new Date(e.ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
-  const actions = ["allowed", "denied", "answered", "sent", "stopped", "connected", "disconnected"];
+  const head = "text-[11px] leading-[14px] font-medium text-text-tertiary";
+  const cell = "text-[12px] leading-4 text-foreground";
   return (
-    <View class="flex-1">
+    <>
       <PageHeader title={t("nav.activity")} />
-      <View class="flex-row items-center gap-2 px-5 pb-2">
-        <Select
-          value={device() ?? "all"}
-          items={[{ value: "all", title: t("act.all_devices") }, ...(state()?.devices ?? []).map((d) => ({ value: d.id, title: d.name }))]}
-          onChange={({ value }) => {
-            device.set(value === "all" ? null : value);
-            void load();
-          }}
-          accessibilityLabel={t("act.device")}
-        />
-        <Select
-          value={action() ?? "all"}
-          items={[{ value: "all", title: t("act.all_actions") }, ...actions.map((a) => ({ value: a, title: t(`act.${a}` as "act.allowed") }))]}
-          onChange={({ value }) => {
-            action.set(value === "all" ? null : value);
-            void load();
-          }}
-          accessibilityLabel={t("act.action")}
-        />
-        <View class="flex-1" />
-        <Text class="text-[11px] text-text-tertiary">{t("act.kept")}</Text>
-      </View>
-      <Scroll class="flex-1" contentClass="px-5 pb-6">
-        <If when={entries().length > 0} else={<Text testID="activity-empty" class="pt-24 text-center text-[13px] text-text-secondary">{t("act.empty")}</Text>}>
-          <View class="overflow-hidden rounded-[10px] border border-hairline">
-            <View class="h-7 flex-row items-center gap-3 border-b border-hairline px-3">
-              <Text class="w-12 text-[11px] text-text-tertiary">{t("act.time")}</Text>
-              <Text class="w-28 text-[11px] text-text-tertiary">{t("act.device")}</Text>
-              <Text class="w-20 text-[11px] text-text-tertiary">{t("act.action")}</Text>
-              <Text class="w-28 text-[11px] text-text-tertiary">{t("act.session")}</Text>
-              <Text class="flex-1 text-[11px] text-text-tertiary">{t("act.details")}</Text>
+      <Body>
+        <View class="flex-row items-center gap-2 pb-2 pt-0.5">
+          <Popup
+            label={t("act.device")}
+            value={device()}
+            width={100}
+            items={[{ value: "all", title: t("act.all_devices") }, ...(state()?.devices ?? []).map((d) => ({ value: d.id, title: d.name }))]}
+            onChange={(v) => {
+              device.set(v);
+              void load();
+            }}
+          />
+          <Popup
+            label={t("act.action")}
+            value={action()}
+            width={100}
+            items={[{ value: "all", title: t("act.all_actions") }, ...ACTIONS.map((a) => ({ value: a, title: t(`act.${a}`) }))]}
+            onChange={(v) => {
+              action.set(v);
+              void load();
+            }}
+          />
+          <View class="flex-1" />
+          <Text class="text-[11px] leading-[14px] text-text-tertiary">{t("act.kept")}</Text>
+        </View>
+        <If when={entries().length > 0} else={<Text testID="activity-empty" class="pt-24 text-center text-[13px] leading-[18px] text-text-secondary">{t("act.empty")}</Text>}>
+          <View class="overflow-hidden rounded-[10px] border border-hairline bg-surface">
+            <View class="h-7 flex-row items-center border-b border-hairline px-3.5">
+              <Text class={`w-12 ${head}`}>{t("act.time")}</Text>
+              <Text class={`w-28 ${head}`}>{t("act.device")}</Text>
+              <Text class={`w-[116px] ${head}`}>{t("act.action")}</Text>
+              <Text class={`w-[102px] ${head}`}>{t("act.session")}</Text>
+              <Text class={`flex-1 ${head}`}>{t("act.details")}</Text>
             </View>
             <Each of={groups()}>
               {(g) => (
                 <>
-                  <View class="h-6 justify-center bg-fill-hover px-3">
-                    <Text class="text-[11px] text-text-secondary">{g().day}</Text>
+                  <View class="h-6 justify-center bg-fill-hover px-3.5">
+                    <Text class="text-[11px] leading-[14px] font-medium text-text-secondary">{g().day}</Text>
                   </View>
                   <Each of={g().items}>
-                    {(e) => (
-                      <View class="h-8 flex-row items-center gap-3 border-b border-hairline px-3">
-                        <Text class="w-12 font-mono text-[11px] text-text-tertiary">{time(e())}</Text>
-                        <Text class="line-clamp-1 w-28 text-[12px] text-foreground">{e().device_name}</Text>
-                        <Text class="w-20 text-[12px] text-foreground">{t(`act.${e().action}` as "act.allowed")}</Text>
-                        <Text class="line-clamp-1 w-28 text-[12px] text-foreground">{e().session || "—"}</Text>
-                        <Text class="line-clamp-1 flex-1 font-mono text-[11px] text-text-secondary">{(e().action === "connected" ? routeName(e().detail) : e().detail) || "—"}</Text>
+                    {(e, i) => (
+                      <View class="h-9 flex-row items-center px-3.5">
+                        <Text class="w-12 text-[12px] leading-4 text-text-tertiary" style={MONO}>
+                          {time(e())}
+                        </Text>
+                        <View class="w-28 flex-row items-center gap-[5px] overflow-hidden">
+                          <Icon src={/ipad|tablet|平板/i.test(e().device_name) ? tabletLine : phoneLine} class="h-[13px] w-[13px] tint-text-secondary" />
+                          <Text class={`line-clamp-1 flex-1 ${cell}`}>{e().device_name}</Text>
+                        </View>
+                        <View class="w-[116px] flex-row items-center gap-[5px]">
+                          <Icon src={ACTION_ICON[e().action] ?? allowedIcon} class="h-3.5 w-3.5 tint-text-secondary" />
+                          <Text class={cell}>{t(`act.${e().action}` as "act.allowed")}</Text>
+                        </View>
+                        <Text class={`line-clamp-1 w-[102px] pr-2 ${cell}`}>{e().session || "—"}</Text>
+                        <Text class="line-clamp-1 flex-1 text-[12px] leading-4 text-text-secondary" style={MONO}>
+                          {(e().action === "connected" ? routeName(e().detail) : e().detail) || "—"}
+                        </Text>
+                        <If when={i() < g().items.length - 1}>
+                          <View class="absolute bottom-0 left-3.5 right-0 h-px bg-hairline" />
+                        </If>
                       </View>
                     )}
                   </Each>
@@ -469,12 +602,12 @@ function Activity() {
             </Each>
           </View>
         </If>
-      </Scroll>
-    </View>
+      </Body>
+    </>
   );
 }
 
-// ---- general ----
+// ---- general (157:2508) ----
 
 export const language = signal<string>("system");
 export async function loadLanguage() {
@@ -496,27 +629,22 @@ function General() {
     if (n === state()?.status?.port) return;
     portError.set(await act("port_set", { port: n }));
   };
+  const confirm = async (title: string, body: string, button: string) =>
+    (
+      await AlertDialog.show({
+        title,
+        description: body,
+        actions: [
+          { id: "cancel", label: t("common.cancel"), role: "cancel" },
+          { id: "ok", label: button, role: "destructive" },
+        ],
+      })
+    ).action === "ok";
   const reset = async () => {
-    const r = await AlertDialog.show({
-      title: t("gen.reset_title"),
-      description: t("gen.reset_help"),
-      actions: [
-        { id: "cancel", label: t("common.cancel"), role: "cancel" },
-        { id: "ok", label: t("gen.reset_button"), role: "destructive" },
-      ],
-    });
-    if (r.action === "ok") await act("reset_credentials");
+    if (await confirm(t("gen.reset_title"), t("gen.reset_help"), t("gen.reset_button"))) await act("reset_credentials");
   };
   const uninstall = async () => {
-    const r = await AlertDialog.show({
-      title: t("gen.uninstall_title"),
-      description: t("gen.uninstall_body"),
-      actions: [
-        { id: "cancel", label: t("common.cancel"), role: "cancel" },
-        { id: "ok", label: t("gen.uninstall_button").replace("…", ""), role: "destructive" },
-      ],
-    });
-    if (r.action !== "ok") return;
+    if (!(await confirm(t("gen.uninstall_title"), t("gen.uninstall_body"), t("gen.uninstall_button").replace("…", "")))) return;
     await act("uninstall_all");
     await Application.setLaunchAtLogin(false).catch(() => {});
     Application.quit();
@@ -524,15 +652,15 @@ function General() {
   return (
     <>
       <PageHeader title={t("nav.general")} />
-      <Scroll class="flex-1" contentClass="gap-3 px-5 pb-6">
+      <Body>
         <Group>
-          <Row
-            title={t("gen.login")}
+          <FormRow
+            label={t("gen.login")}
             right={<Toggle on={atLogin()} label={t("gen.login")} onChange={(on) => void Application.setLaunchAtLogin(on).then(() => Application.launchAtLogin().then(atLogin.set))} testID="login" />}
           />
-          <Row
-            title={t("gen.menubar")}
-            detail={t("gen.menubar_help")}
+          <FormRow
+            label={t("gen.menubar")}
+            description={t("gen.menubar_help")}
             right={
               <Toggle
                 on={showInMenuBar()}
@@ -548,9 +676,9 @@ function General() {
           />
         </Group>
         <Group>
-          <Row
-            title={t("gen.port")}
-            detail={portError() ?? t("gen.port_help")}
+          <FormRow
+            label={t("gen.port")}
+            description={portError() ?? t("gen.port_help")}
             right={
               <Input
                 testID="port"
@@ -559,61 +687,63 @@ function General() {
                 onSubmit={() => void savePort()}
                 onBlur={() => void savePort()}
                 keyboardType="number-pad"
-                class="w-20 rounded-[6px] border border-hairline bg-surface px-2 py-0.5 text-right font-mono text-[13px] text-foreground"
+                class="h-6 w-[74px] rounded-[6px] border border-edge bg-surface px-2 text-right text-[13px] text-foreground"
               />
             }
           />
-          <Row
-            title={t("gen.language")}
+          <FormRow
+            label={t("gen.language")}
             right={
-              <Select
+              <Popup
+                label={t("gen.language")}
                 value={language()}
                 items={[
                   { value: "system", title: t("gen.lang_system") },
                   { value: "zh", title: "简体中文" },
                   { value: "en", title: "English" },
                 ]}
-                onChange={({ value }) => {
-                  language.set(value ?? "system");
-                  void Storage.setItem("language", language());
-                  setLocale(language() === "system" ? null : language());
+                onChange={(v) => {
+                  language.set(v);
+                  void Storage.setItem("language", v);
+                  setLocale(v === "system" ? null : v);
                 }}
-                accessibilityLabel={t("gen.language")}
+                testID="language"
               />
             }
             last
           />
         </Group>
         <Group>
-          <Row title={t("gen.credentials")} detail={t("gen.reset_help")} right={<Button label={t("gen.reset")} onPress={() => void reset()} testID="reset" />} />
-          <Row title={t("gen.uninstall")} detail={t("gen.uninstall_help")} right={<Button label={t("gen.uninstall_button")} danger onPress={() => void uninstall()} testID="uninstall" />} last />
+          <FormRow label={t("gen.credentials")} description={t("gen.reset_help")} right={<Button label={t("gen.reset")} onPress={() => void reset()} testID="reset" />} />
+          <FormRow label={t("gen.uninstall")} description={t("gen.uninstall_help")} right={<Button label={t("gen.uninstall_button")} kind="destructive" onPress={() => void uninstall()} testID="uninstall" />} last />
         </Group>
-      </Scroll>
+      </Body>
     </>
   );
 }
 
-// ---- first run ----
+// ---- first run (157:2654) ----
 
+/** A step: a 22 marker at 14,10; the title (13/18) and detail (11/14) at 48; its content below while current. */
 function Step(props: { n: number; title: string; detail?: string; done: boolean; current: boolean; children?: any; last?: boolean }) {
   return (
-    <View class="gap-2 px-3 py-3">
-      <View class="flex-row items-center gap-3">
-        <View class={`h-5 w-5 items-center justify-center rounded-full ${props.done ? "bg-control" : props.current ? "border border-control" : "border border-hairline"}`}>
-          <Text class={`text-[11px] ${props.done ? "text-white" : props.current ? "text-control" : "text-text-tertiary"}`}>{props.done ? "✓" : props.n}</Text>
-        </View>
-        <View class="flex-1">
-          <Text class={`text-[13px] ${props.done || props.current ? "font-medium text-foreground" : "text-text-tertiary"}`}>{props.title}</Text>
-          <If when={props.detail}>
-            <Text class="text-[11px] text-text-secondary">{props.detail}</Text>
-          </If>
-        </View>
+    <View class="flex-row gap-3 px-3.5 py-2.5">
+      <View class={`h-[22px] w-[22px] items-center justify-center rounded-full ${props.done ? "bg-control" : props.current ? "border-[1.5px] border-control" : "border-[1.5px] border-edge"}`}>
+        <If when={props.done} else={<Text class={`text-[12px] leading-4 font-medium ${props.current ? "text-control" : "text-text-tertiary"}`}>{props.n}</Text>}>
+          <Image src={checkIcon} class="h-3.5 w-3.5 tint-white" />
+        </If>
       </View>
-      <If when={props.current && props.children}>
-        <View class="gap-2 pl-8">{props.children}</View>
-      </If>
+      <View class="flex-1">
+        <Text class={`pt-0.5 text-[13px] leading-[18px] ${props.done || props.current ? "font-medium text-foreground" : "text-text-tertiary"}`}>{props.title}</Text>
+        <If when={props.detail}>
+          <Text class="pt-0.5 text-[11px] leading-[14px] text-text-secondary">{props.detail}</Text>
+        </If>
+        <If when={props.current && props.children}>
+          <View class="gap-3 pt-3">{props.children}</View>
+        </If>
+      </View>
       <If when={!props.last}>
-        <View class="absolute bottom-0 left-11 right-0 h-px bg-hairline" />
+        <View class="absolute bottom-0 left-12 right-0 h-px bg-hairline" />
       </If>
     </View>
   );
@@ -632,46 +762,49 @@ function FirstRun() {
   const current = () => done.findIndex((d) => !d());
   const left = () => done.filter((d) => !d()).length;
   const lanOnly = () => (st()?.routes ?? []).filter((r) => !r.off).every((r) => r.type === "lan");
+  const Inset = (p: { children: any }) => <View class="overflow-hidden rounded-lg border border-hairline bg-surface">{p.children}</View>;
   return (
     <>
       <PageHeader title={t("setup.title")} />
-      <Scroll class="flex-1" contentClass="gap-1 px-5 pb-6">
-        <Text testID="setup-left" class="px-1 text-[20px] font-semibold text-foreground">{left() > 0 ? t("setup.left", { n: left() }) : t("setup.done_title")}</Text>
-        <Text class="px-1 pb-3 text-[11px] text-text-secondary">{t("setup.step_of", { n: Math.min(4, (current() < 0 ? 3 : current()) + 1), total: 4 })}</Text>
+      <Body>
+        <View class="gap-[3px] px-1 pb-1.5 pt-1">
+          <Text testID="setup-left" class="text-[20px] leading-[26px] font-semibold text-foreground">{left() > 0 ? t("setup.left", { n: left() }) : t("setup.done_title")}</Text>
+          <Text class="text-[12px] leading-4 text-text-secondary">{t("setup.step_of", { n: Math.min(4, (current() < 0 ? 3 : current()) + 1), total: 4 })}</Text>
+        </View>
         <Group>
           <Step n={1} title={t("setup.s1")} detail={serviceOn() ? t("service.running", { port: st()?.status?.port ?? 7600 }) : undefined} done={done[0]()} current={current() === 0}>
-            <Button label={t("service.start")} primary onPress={() => void act("service_set", { on: true })} />
+            <Button label={t("service.start")} kind="prominent" onPress={() => void act("service_set", { on: true })} />
           </Step>
           <Step n={2} title={t("setup.s2")} detail={t("setup.s2_detail")} done={done[1]()} current={current() === 1}>
-            <View class="overflow-hidden rounded-[8px] border border-hairline bg-surface">
+            <Inset>
               <AgentRows />
-            </View>
+            </Inset>
             <View class="flex-row gap-2">
-              <Button label={t("common.continue")} primary onPress={() => agentsSeen.set(true)} testID="setup-continue" />
+              <Button label={t("common.continue")} kind="prominent" onPress={() => agentsSeen.set(true)} testID="setup-continue" />
               <Button label={t("setup.skip")} onPress={() => agentsSeen.set(true)} />
             </View>
           </Step>
           <Step n={3} title={t("setup.s3")} done={done[2]()} current={current() === 2}>
-            <View class="overflow-hidden rounded-[8px] border border-hairline bg-surface">
+            <Inset>
               <RouteRows compact />
-            </View>
+            </Inset>
             <If when={lanOnly()}>
-              <Text class="text-[11px] text-text-secondary">{t("setup.lan_only")}</Text>
+              <Text class="text-[11px] leading-[14px] text-text-secondary">{t("setup.lan_only")}</Text>
             </If>
             <View class="flex-row">
-              <Button label={t("common.continue")} primary onPress={() => routesSeen.set(true)} testID="setup-continue" />
+              <Button label={t("common.continue")} kind="prominent" onPress={() => routesSeen.set(true)} testID="setup-continue" />
             </View>
           </Step>
           <Step n={4} title={t("setup.s4")} done={done[3]()} current={current() === 3} last>
-            <View class="items-center rounded-[8px] border border-hairline bg-surface">
-              <PairPanel onDone={() => void finishSetup()} />
+            <View class="items-center">
+              <PairPanel onDone={() => void finishSetup()} embedded />
             </View>
           </Step>
         </Group>
-        <View class="flex-row px-1 pt-3">
+        <View class="flex-row px-1 pt-2">
           <Link label={left() > 0 ? t("setup.later") : t("common.done")} onPress={() => void finishSetup()} testID="setup-later" />
         </View>
-      </Scroll>
+      </Body>
     </>
   );
 }
@@ -682,7 +815,8 @@ export function Settings() {
   return (
     <View testID="settings" class="flex-1 flex-row bg-surface">
       <Sidebar />
-      <View class="flex-1 pt-2">
+      <View class="flex-1 pl-px">
+        <View class="absolute left-0 right-0 top-0 h-[52px]" desktop={{ windowDrag: true }} />
         <If when={page() === "overview"}>
           <If when={setupDone()} else={<FirstRun />}>
             <PageHeader title={t("nav.overview")} />
@@ -705,7 +839,7 @@ export function Settings() {
           <General />
         </If>
       </View>
-      <Dialog open={pairingSheet()} onOpenChange={({ open }) => !open && pairingSheet.set(false)} class="rounded-[12px] bg-popup shadow-lg">
+      <Dialog open={pairingSheet()} onOpenChange={({ open }) => !open && pairingSheet.set(false)} backdropClass="bg-black/20">
         <If when={pairingSheet()}>
           <PairPanel onDone={() => pairingSheet.set(false)} />
         </If>
@@ -713,4 +847,3 @@ export function Settings() {
     </View>
   );
 }
-

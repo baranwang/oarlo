@@ -32,8 +32,8 @@ export function openPopover(bounds: Bounds | null) {
     sizeToContent: "height",
     closeOnBlur: true,
     closeOnEscape: true,
-    backdrop: "popover",
     transparent: true,
+    shadow: true,
     ...(bounds ? { defaultPosition: atIcon(bounds) } : { defaultPosition: "center" }),
   }).focus();
 }
@@ -51,8 +51,7 @@ export function openSettings(to?: PageName) {
     minSize: { width: 720, height: 480 },
     defaultPosition: "center",
     restoreBounds: true,
-    titleBar: { style: "hidden", height: 44 },
-    backdrop: "window",
+    titleBar: { style: "hidden", height: 52, controlsOffset: { x: 24, y: 24 } },
   }).focus();
 }
 

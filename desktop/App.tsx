@@ -12,7 +12,7 @@ import { Popover } from "./src/Popover";
 import { loadLanguage, loadMenuBar, Settings, showInMenuBar } from "./src/Settings";
 import { onlineDevices, problems, refresh, serviceOn, setupDone, start, state } from "./src/state";
 import { openPairing, openPopover, openSettings, views } from "./src/windows";
-import { problemText } from "./src/ui";
+import { loadFonts, problemText } from "./src/ui";
 
 views.popover = Popover;
 views.settings = Settings;
@@ -39,6 +39,7 @@ effect(() => {
 // Opened again from Launchpad or Finder (and the only way in with the menu-bar icon off).
 Application.on("reopen", () => openSettings());
 
+loadFonts();
 void loadLanguage();
 void loadMenuBar();
 void start().then(() => {

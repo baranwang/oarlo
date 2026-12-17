@@ -2,3 +2,4 @@
 - `kubai/`: [Kubai Icons](https://icons.kubai.design/) (MIT): identity icons, light and dark.
 - `brand/`: brand marks redrawn in the Kubai style (see docs/design/README.md); check each brand's guidelines before release.
 - `logo/`: Oarlo.
+- `fonts/`: JetBrains Mono (SIL Open Font License 1.1), for code and addresses.

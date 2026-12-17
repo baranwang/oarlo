@@ -47,7 +47,7 @@ test("the popover: host, service, online devices, menu", async () => {
   const calls: any[] = [];
   const app = await open("./views.tsx", opts(base(), calls));
   await app.waitFor("text:Oarlo service running · Port 7600");
-  expect(app.shows("text:Baran's iPhone · Local network")).toBe(true);
+  expect(app.shows("text:· Local network")).toBe(true);
   expect(app.shows("text:Pair device…")).toBe(true);
   expect(app.shows("text:⌘Q")).toBe(true);
 });
@@ -150,10 +150,14 @@ test("first run: the guide replaces the overview", async () => {
   await app.waitFor("text:2 steps left to reach this host from your phone");
 });
 
-test("routes: a row opens its details", async () => {
-  const app = await open("./views.tsx", opts(base(), []));
+test("routes: the Tailscale row opens its details, with where the network comes from", async () => {
+  const s = base();
+  s.routes.splice(1, 0, { type: "private", url: "ws://100.82.14.7:7600", label: "Tailscale", source: "Surge", off: false, state: "available" });
+  const app = await open("./views.tsx", opts(s, []));
   await app.press("id:nav-routes");
-  await app.press("id:route-ws://192.168.1.20:7600");
+  expect(app.shows("text:/via Surge/")).toBe(true);
+  expect(app.shows("id:tailscale-not-set-up")).toBe(false);
+  await app.press("id:route-ws://100.82.14.7:7600");
   await app.waitFor("id:route-detail");
-  expect(app.shows("text:192.168.1.20:7600")).toBe(true);
+  expect(app.shows("text:100.82.14.7:7600")).toBe(true);
 });
