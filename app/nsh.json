@@ -129,7 +129,12 @@
   },
   "ios": {
     "infoPlist": {
-      "NSCameraUsageDescription": "Oarlo uses the camera to scan the pairing code shown on your computer."
+      "NSCameraUsageDescription": "Oarlo uses the camera to scan the pairing code shown on your computer.",
+      "CFBundleDevelopmentRegion": "en",
+      "CFBundleLocalizations": [
+        "en",
+        "zh-Hans"
+      ]
     }
   }
 }

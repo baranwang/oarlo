@@ -10,7 +10,7 @@ publish = false
 nsh-core = "0.9.0"
 serde_json = "1"
 
-# iOS: the in-app QR scanner (src/scanner.rs), on AVFoundation.
+# iOS: the in-app QR scanner (src/scanner.rs, AVFoundation) and the system's buttons (src/controls.rs).
 [target.'cfg(target_os = "ios")'.dependencies]
 nsh-platform-ios = { version = "0.9.0", default-features = false }
 objc2 = "0.6.5"
@@ -18,6 +18,6 @@ block2 = "0.6.1"
 dispatch2 = "0.3.1"
 objc2-foundation = { version = "0.3.2", features = ["NSArray", "NSString", "NSObject", "NSGeometry"] }
 objc2-core-foundation = { version = "0.3.2", features = ["CFCGTypes"] }
-objc2-ui-kit = { version = "0.3.2", features = ["UIView", "UIResponder"] }
+objc2-ui-kit = { version = "0.3.2", features = ["UIView", "UIResponder", "UIControl", "UIButton", "UIButtonConfiguration", "UIColor", "UIInterface"] }
 objc2-quartz-core = { version = "0.3.2", features = ["CALayer"] }
 objc2-av-foundation = { version = "0.3.2", features = ["AVCaptureSession", "AVCaptureDevice", "AVCaptureInput", "AVCaptureOutputBase", "AVCaptureMetadataOutput", "AVMetadataObject", "AVCaptureVideoPreviewLayer", "AVMediaFormat", "AVAnimation", "block2", "dispatch2", "objc2-quartz-core", "objc2-core-foundation"] }

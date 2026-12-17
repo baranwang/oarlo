@@ -68,7 +68,7 @@ export function Hosts() {
       title={t("hosts.title")}
       large
       testID="hosts-page"
-      right={<Button small label={editing() ? t("hosts.done") : t("hosts.edit")} onPress={() => editing.set(!editing())} testID="edit-order" />}
+      actions={[{ key: "edit-order", label: editing() ? t("hosts.done") : t("hosts.edit"), system: editing() ? "done" : "edit", onPress: () => editing.set(!editing()) }]}
     >
       <Scroll class="flex-1" contentClass="gap-4 pb-10 pt-2">
         <Section footer={editing() ? t("hosts.order_help") : undefined}>

@@ -4,7 +4,7 @@ import { Scroll, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { allRequests, answer, type Host, type HostRequest, hostName, hosts, links, retryAll, type Session, sessions, tailscaleSheet } from "./hosts";
 import macbook from "../assets/icons/macbook-line.svg";
-import { AgentMark, ago, Button, Chevron, CountBadge, describe, GlassButton, Icon, Kubai, linkText, nav, permissionTitle, shortPath, Spinner, StatusDot, statusText, steps } from "./ui";
+import { AgentMark, ago, Button, Chevron, CountBadge, describe, Icon, Kubai, linkText, nav, Page, permissionTitle, shortPath, Spinner, StatusDot, statusText, steps } from "./ui";
 
 /** A host's live sessions, the newest first; those waiting on the user are in "Needs you". */
 export function hostSessions(id: string): Session[] {
@@ -145,23 +145,23 @@ export function Home() {
   const problem = () => hosts().some((h) => links()[h.id]?.status === "offline");
   const empty = () => cards().length === 0 && hosts().every((h) => hostSessions(h.id).length === 0);
   return (
-    <View testID="home" class="flex-1 bg-background" style={{ paddingTop: "env(safe-area-inset-top)" }}>
-      <View class="h-14 flex-row items-center justify-end px-4">
-        <GlassButton label={t("hosts.title")} onPress={() => nav.push({ name: "hosts" })} testID="hosts">
-          <Icon src={macbook} class="h-5 w-5 tint-foreground" />
-          <If when={problem()}>
-            <View class="absolute right-0 top-0 h-3 w-3 rounded-full border-2 border-background bg-destructive" />
-          </If>
-        </GlassButton>
-      </View>
-      <Text class="px-5 pb-2 text-large-title font-bold text-foreground">{t("app.title")}</Text>
-      <If when={allOffline()}>
-        <View class="mx-5 mb-2 flex-row items-center gap-3 rounded-3xl bg-secondary px-4 py-3">
-          <Text class="flex-1 text-subheadline text-foreground">{t("home.all_offline")}</Text>
-          <Button small label={t("home.retry_now")} onPress={retryAll} testID="retry-all" />
-        </View>
-      </If>
-      <Scroll class="flex-1" contentClass={`gap-3 pb-10 ${allOffline() ? "opacity-40" : ""}`}>
+    <Page
+      title={t("app.title")}
+      large
+      testID="home"
+      actions={[
+        // A host that can't be reached marks the hosts button.
+        { key: "hosts", label: t("hosts.title"), symbol: problem() ? "laptopcomputer.trianglebadge.exclamationmark" : "laptopcomputer", onPress: () => nav.push({ name: "hosts" }) },
+      ]}
+    >
+      <Scroll class="flex-1" contentClass="gap-3 pb-10">
+        <If when={allOffline()}>
+          <View class="mx-5 flex-row items-center gap-3 rounded-3xl bg-secondary px-4 py-3">
+            <Text class="flex-1 text-subheadline text-foreground">{t("home.all_offline")}</Text>
+            <Button small label={t("home.retry_now")} onPress={retryAll} testID="retry-all" />
+          </View>
+        </If>
+        <View class={`gap-3 ${allOffline() ? "opacity-40" : ""}`}>
         <If when={cards().length > 0}>
           <Text class="px-9 pt-1 text-footnote font-semibold text-muted-foreground">{t("home.needs_you", { count: needs().length })}</Text>
           <Each of={cards()} key={(r) => `${r.host}/${r.id}`}>
@@ -178,8 +178,9 @@ export function Home() {
             <Text class="text-center text-subheadline text-muted-foreground">{t("home.empty_body")}</Text>
           </View>
         </If>
+        </View>
       </Scroll>
-    </View>
+    </Page>
   );
 }
 

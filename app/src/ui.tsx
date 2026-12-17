@@ -1,10 +1,11 @@
 // Shared pieces of the phone UI, after the Figma "Mobile" components (docs/design/mobile.md §5):
 // ink pill buttons, inset cards on `secondary`, glass buttons for navigation, Kubai identity
 // icons, brand marks for agents and networks, Remix icons for controls. Colors are tokens only.
-import { Image, signal, Text, untracked, View } from "nsh";
+import { Image, nativeComponent, signal, Text, untracked, View } from "nsh";
+import { Scanner } from "oarlo-app";
 import { createNavStack, NavPage } from "nsh/base";
 import { t } from "nsh/i18n";
-import type { JSX } from "nsh";
+import type { HeaderItem, HeaderSystemItem, JSX } from "nsh";
 import { Brand, Kubai, type BrandName, type KubaiName } from "./icons";
 import { KubaiTaps } from "./kubai-motion";
 import type { Agent, Host, Link, Request, Route as HostRoute, RouteType, Status } from "./hosts";
@@ -157,7 +158,8 @@ export function GlassButton(props: { onPress: () => void; label: string; testID?
       testID={props.testID}
       accessibilityLabel={props.label}
       onPress={props.onPress}
-      class="h-11 w-11 items-center justify-center rounded-full border border-border bg-background shadow-sm active:opacity-60"
+      class="h-11 w-11 items-center justify-center rounded-full active:opacity-60"
+      style={{ glassEffect: "regular", backdropFilter: "blur(24px)" }}
     >
       {props.children}
     </View>
@@ -174,37 +176,72 @@ export const BackButton = () => (
  * A pushed page: glass back button, a centered title (or a leading title and subtitle for a
  * chat), and an optional trailing control. iOS and Android show their own header.
  */
-export function Page(props: { title: string; subtitle?: string; right?: JSX.Element; large?: boolean; testID?: string; children: JSX.Element }) {
+/** A button in a page's header: UIKit's own bar button on iOS (a system item, an SF Symbol or a label, in iOS 26's glass), a small button elsewhere. */
+export type HeaderAction = { key: string; label: string; system?: HeaderSystemItem; symbol?: string; onPress: () => void };
+
+/**
+ * A page of the stack. On iOS and Android the system header shows its title (`large`: UIKit's large
+ * title, which shrinks into the bar as the content scrolls under it), the system back button and
+ * `actions`; on the web the app draws a header with the same parts.
+ */
+export function Page(props: { title: string; subtitle?: string; actions?: HeaderAction[]; large?: boolean; testID?: string; children: JSX.Element }) {
+  const buttons = () => (
+    <View class="flex-row items-center gap-2">
+      <Each of={props.actions ?? []}>{(a) => <Button small label={a().label} onPress={a().onPress} testID={a().key} />}</Each>
+    </View>
+  );
+  const titles = () => (
+    <View class="items-center">
+      <Text class="line-clamp-1 text-subheadline font-semibold text-foreground">{props.title}</Text>
+      <If when={props.subtitle}>
+        <Text class="line-clamp-1 text-caption text-muted-foreground">{props.subtitle}</Text>
+      </If>
+    </View>
+  );
   const header = (
     <View class="h-14 flex-row items-center gap-3 px-4">
       <BackButton />
-      <If
-        when={props.subtitle}
-        else={
-          <Text class="line-clamp-1 flex-1 text-center text-body font-semibold text-foreground">{props.large ? "" : props.title}</Text>
-        }
-      >
-        <View class="flex-1">
-          <Text class="line-clamp-1 text-subheadline font-semibold text-foreground">{props.title}</Text>
-          <Text class="line-clamp-1 text-caption text-muted-foreground">{props.subtitle}</Text>
-        </View>
-      </If>
-      <View class="min-w-11 items-end">{props.right}</View>
+      <View class="flex-1">{titles()}</View>
+      <View class="min-w-11 items-end">{buttons()}</View>
     </View>
   );
   return (
-    <NavPage testID={props.testID} title={props.large ? "" : props.title} header={header} headerRight={props.right} class="flex-1 bg-background">
-      <If when={props.large}>
-        <Text class="px-5 pb-2 pt-1 text-large-title font-bold text-foreground">{props.title}</Text>
-      </If>
+    <NavPage
+      testID={props.testID}
+      title={props.title}
+      headerLargeTitle={props.large}
+      headerTitle={props.subtitle ? titles() : undefined}
+      header={header}
+      headerRight={props.actions?.length ? buttons() : undefined}
+      ios={{
+        headerRightItems: (props.actions ?? []).map((a): HeaderItem =>
+          a.system ? { key: a.key, systemItem: a.system, label: a.label, onPress: a.onPress } : a.symbol ? { key: a.key, symbol: a.symbol, label: a.label, onPress: a.onPress } : { key: a.key, label: a.label, onPress: a.onPress },
+        ),
+      }}
+      class="flex-1 bg-background"
+    >
       {props.children}
     </NavPage>
   );
 }
 
+/** Whether this host draws the system's buttons (app/ext/oarlo-app: UIKit's, on iOS 26's glass). */
+const NATIVE = (() => {
+  try {
+    return Scanner.nativeControls();
+  } catch {
+    return false;
+  }
+})();
+const NativeButton = nativeComponent<{ title: string; kind: string; size: string; disabled: boolean; loading: boolean }, { press: null }>("oarlo.button", {
+  props: ["title", "kind", "size", "disabled", "loading"],
+  events: ["press"],
+});
+
 /**
- * Pill buttons: `primary` (ink, one per surface), outline (default), `plain` (text link),
- * `danger`; `small` is the 36pt in-card size; `loading` shows a spinner and does nothing.
+ * Buttons: `primary` (ink, one per surface), bordered (default), `plain` (text link), `danger`;
+ * `small` is the in-card size; `loading` shows a spinner and does nothing. On iOS they are UIKit's
+ * (prominent glass, glass, plain, glass in red); elsewhere the app draws them as pills.
  */
 export function Button(props: {
   label: string;
@@ -218,6 +255,20 @@ export function Button(props: {
   testID?: string;
 }) {
   const off = () => props.disabled || props.loading;
+  if (NATIVE)
+    return (
+      <NativeButton
+        testID={props.testID}
+        accessibilityLabel={props.label}
+        title={props.label}
+        kind={props.primary ? "primary" : props.plain ? "plain" : props.danger ? "danger" : "bordered"}
+        size={props.small ? "small" : "large"}
+        disabled={!!props.disabled}
+        loading={!!props.loading}
+        onPress={() => !off() && props.onPress()}
+        class={props.small ? "" : "self-stretch"}
+      />
+    );
   const box = () =>
     props.plain
       ? ""

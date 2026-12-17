@@ -1,7 +1,7 @@
 // Adding a host: the first-run welcome, the "Add host" page, the pairing checklist and its
 // errors, and the "Connect to the Tailscale network" sheet. docs/design/mobile.md §2.1, §4.1, §4.6;
 // Figma Mobile "Onboarding" and "连接 · 手机端".
-import { Clipboard, Image, nativeComponent, signal, Text, View } from "nsh";
+import { Clipboard, Image, nativeComponent, Scroll, signal, Text, View } from "nsh";
 import { AlertDialog, Dialog, Input, Sheet } from "nsh/base";
 import { Scanner } from "oarlo-app";
 import { t } from "nsh/i18n";
@@ -291,12 +291,12 @@ export function AddHost() {
   const manual = signal(false);
   return (
     <Page title={manual() ? t("add.manual") : t("add.title")} large testID="add-host">
-      <View class="gap-6 pt-2">
+      <Scroll class="flex-1" contentClass="gap-6 pt-2 pb-10" keyboardDismissMode="interactive">
         <Text class="px-5 text-subheadline text-muted-foreground">{t("add.hint")}</Text>
         <If when={manual()} else={<View class="px-5"><Ways onManual={() => manual.set(true)} /></View>}>
           <Manual />
         </If>
-      </View>
+      </Scroll>
     </Page>
   );
 }

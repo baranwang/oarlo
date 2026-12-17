@@ -16,16 +16,31 @@ const HOST = {
   ],
 };
 
+// More hosts, so the hosts page scrolls and its large title can shrink.
+const MORE = ["Mac mini", "Studio", "Build box", "Home server", "Office iMac", "Laptop 2", "NAS"].map((name, i) => ({ ...HOST, id: `m${i}`, name }));
+
 test("phone screenshots", async () => {
-  const app = await open("../App.tsx", { locale: "zh-Hans-CN", storage: { hosts: JSON.stringify([HOST]), device: JSON.stringify({ id: "d1", name: "我的 iPhone" }) } });
+  const app = await open("../App.tsx", { locale: "zh-Hans-CN", storage: { hosts: JSON.stringify([HOST, ...MORE]), device: JSON.stringify({ id: "d1", name: "我的 iPhone" }) } });
   await app.wait(2500);
   if ((await app.screenshot().catch(() => new Uint8Array())).length < 100) return;
   const OUT = "/tmp/kubai-work/ios";
   await app.screenshot(`${OUT}/home.png`);
   await app.press("id:hosts");
   await app.wait(800);
-  await app.screenshot(`${OUT}/hosts.png`);
+  await app.screenshot(`${OUT}/hosts-top.png`);
+  await app.scroll("id:hosts-page", 300).catch((e) => console.log("scroll", String(e)));
+  await app.wait(800);
+  await app.screenshot(`${OUT}/hosts-scrolled.png`);
+  await app.back();
+  await app.wait(800);
+  await app.press("id:hosts");
+  await app.wait(800);
   await app.press("id:host-h1");
   await app.wait(800);
   await app.screenshot(`${OUT}/host.png`);
+  await app.back();
+  await app.wait(600);
+  await app.press("id:add-host");
+  await app.wait(800);
+  await app.screenshot(`${OUT}/add.png`);
 });

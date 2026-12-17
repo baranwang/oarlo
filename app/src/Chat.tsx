@@ -131,7 +131,7 @@ function QuestionBody(props: { r: Request; act: (a: any) => void }) {
         value={other()[q()?.question] ?? ""}
         onChange={({ value }) => other.update((o) => ({ ...o, [q().question]: value }))}
         placeholder={t("q.other")}
-        class="rounded-2xl border border-border px-4 py-3 text-callout text-foreground"
+        class="rounded-2xl bg-secondary px-4 py-3 text-callout text-foreground"
       />
       <View class="flex-row justify-end gap-2">
         <Button small label={t("q.skip")} onPress={() => props.act({ deny: "The user skipped the question" })} />
@@ -225,7 +225,8 @@ export function Chat(props: { host: string; id: string }) {
             }}
           </Each>
           <If when={error()}>{(e) => <Text class="text-footnote text-destructive">{e()}</Text>}</If>
-          <View class="flex-row items-end gap-2 rounded-3xl border border-border bg-background py-2 pl-4 pr-2 shadow-sm">
+          {/* The system's glass (iOS 26), a blur where there is none. */}
+          <View class="flex-row items-end gap-2 rounded-3xl py-2 pl-4 pr-2" style={{ glassEffect: "regular", backdropFilter: "blur(24px)" }}>
             <Input
               testID="composer"
               value={draft()}
