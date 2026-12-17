@@ -214,6 +214,9 @@ jobs:
         run: |
           printf '%s\n' "$NSH_UPDATE_KEY" > "$RUNNER_TEMP/update.secret"
           scripts/release/notes.sh > "$RUNNER_TEMP/notes.md"
+          # update-manifest wants the archives' version to be nsh.json's; a beta's ("0.2.0-beta.68") is
+          # not what is committed (release-please only bumps it at a release).
+          jq --arg v "$VERSION" '.version = $v' desktop/nsh.json > "$RUNNER_TEMP/nsh.json" && mv "$RUNNER_TEMP/nsh.json" desktop/nsh.json
           nsh update-manifest dist/Oarlo-* --entry desktop --key "$RUNNER_TEMP/update.secret" --notes "$RUNNER_TEMP/notes.md" --base-url "$BASE_URL" -o "$RUNNER_TEMP/m"
           mv "$RUNNER_TEMP/m/latest.json" dist/desktop.json
           mv "$RUNNER_TEMP/m/latest.json.sig" dist/desktop.json.sig
