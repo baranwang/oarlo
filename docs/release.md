@@ -135,23 +135,12 @@ gh secret set NSH_UPDATE_KEY < update.secret
 
 `release.cert` 365 天后过期，到期前用 root 重新认证一次（`nsh certify`），App 不用更新。
 
-然后给两个 `nsh.json` 加上 `updater`（用 `cat update.pub` 和 `cat root.pub` 的内容替换下面的占位）：
+两个 `nsh.json` 的 `updater` 已经配好（公钥是 `update.pub` 和 `root.pub`，更新源是公开的 GitHub Release，仓库在 2026-12-18 转为公开）：
 
-```json
-// app/nsh.json
-"updater": {
-  "url": "https://github.com/baranwang/oarlo/releases/latest/download/phone.json",
-  "publicKey": "<update.pub>",
-  "packages": { "roots": ["<root.pub>"] }
-}
-// desktop/nsh.json
-"updater": {
-  "url": "https://github.com/baranwang/oarlo/releases/latest/download/desktop.json",
-  "channels": { "beta": "https://github.com/baranwang/oarlo/releases/download/beta/desktop.json" },
-  "publicKey": "<update.pub>",
-  "packages": { "roots": ["<root.pub>"] }
-}
-```
+- 手机：`.../releases/latest/download/phone.json`
+- 桌面：`.../releases/latest/download/desktop.json`，beta 频道是 `.../releases/download/beta/desktop.json`
+
+私钥和证书（`root.secret`、`release.secret` 等）原件在 `~/oarlo-keys`，已备份在 1Password 的"Oarlo 发版密钥 (NSH + Android)"。
 
 两个 App 在同一个仓库里发版，所以清单不叫默认的 `latest.json`，而是分别叫 `phone.json` 和 `desktop.json`。
 
