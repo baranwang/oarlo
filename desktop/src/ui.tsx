@@ -36,6 +36,13 @@ export const Spinner = (props: { size?: number }) => (
   <Image src={loader} class="animate-spin tint-text-secondary" style={{ width: props.size ?? 14, height: props.size ?? 14 }} />
 );
 
+/**
+ * ROW, the height of every list and form row: 8 above and below its content, and the content as tall
+ * as its tallest part, at least 24 (the icon tile and the controls): a title is one 18 line, a title
+ * with a description 18 + 2 + 14 = 34. So a one-line row is 8 + 24 + 8 = 40, a two-line row
+ * 8 + 34 + 8 = 50. (`min-h-10 py-2`; the lines are 13/18 and 11/14, 2 apart: `gap-0.5`.)
+ */
+
 // ---- controls ----
 //
 // On macOS the system draws them (ext/oarlo-desktop/src/controls.rs: NSButton, NSSwitch,
@@ -315,7 +322,7 @@ export const Divider = (props: { left: number }) => <View class="absolute bottom
 
 /**
  * A list row as the Route, Device and Agent rows draw it: 14 in, a 24 tile, 10 gap, then the
- * line (every row 48 tall, one line or two, as form rows; 14 to the right) with a hairline from 48. Hovering the row plays the
+ * line (ROW: 8 above and below its content, 14 to the right) with a hairline from 48. Hovering the row plays the
  * tile's icon (`icon(hovered)`).
  */
 export function ListRow(props: {
@@ -341,7 +348,7 @@ export function ListRow(props: {
     >
       <View class="flex-row items-center gap-2.5 pl-3.5">
         <Tile size={24}>{props.icon(hovered())}</Tile>
-        <View class={`min-h-12 flex-1 flex-row items-center py-[7px] pr-3.5 ${props.gap === 10 ? "gap-2.5" : "gap-2"}`}>{props.children}</View>
+        <View class={`min-h-10 flex-1 flex-row items-center py-2 pr-3.5 ${props.gap === 10 ? "gap-2.5" : "gap-2"}`}>{props.children}</View>
       </View>
       {props.below}
       <If when={!props.last}>
@@ -351,10 +358,10 @@ export function ListRow(props: {
   );
 }
 
-/** A grouped-form row: label (and description), one trailing control; 14 in, every row 48 tall with or without a description. */
+/** A grouped-form row: label (and description), one trailing control; 14 in, its height by ROW. */
 export function FormRow(props: { label: string; description?: string; right?: JSX.Element; last?: boolean; testID?: string }) {
   return (
-    <View testID={props.testID} class="min-h-12 flex-row items-center gap-3 px-3.5 py-[7px]">
+    <View testID={props.testID} class="min-h-10 flex-row items-center gap-3 px-3.5 py-2">
       <View class="flex-1 gap-0.5">
         <Text class="text-[13px] leading-[18px] text-foreground">{props.label}</Text>
         <If when={props.description}>
