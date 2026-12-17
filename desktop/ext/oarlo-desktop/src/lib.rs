@@ -22,6 +22,28 @@ impl Bridge {
         cfg!(target_os = "macos")
     }
 
+    /// Shows the app in the Dock (and the app switcher) while a window of it is open, and
+    /// takes it out again: a menu bar app (nsh.json `activationPolicy: "accessory"`) the rest of
+    /// the time. macOS only; elsewhere nothing.
+    pub async fn set_dock_icon(show: bool) {
+        let _ = run_on_main_thread(move || {
+            #[cfg(target_os = "macos")]
+            {
+                use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
+                let mtm = objc2::MainThreadMarker::new().expect("main thread");
+                let app = NSApplication::sharedApplication(mtm);
+                app.setActivationPolicy(if show { NSApplicationActivationPolicy::Regular } else { NSApplicationActivationPolicy::Accessory });
+                if show {
+                    // A policy turned regular leaves the app behind the others until activated.
+                    #[allow(deprecated)]
+                    app.activateIgnoringOtherApps(true);
+                }
+            }
+            let _ = show;
+        })
+        .await;
+    }
+
     /// Runs `op` with a JSON `body` and resolves its JSON result.
     pub async fn request(op: String, body: String) -> Result<String, String> {
         blocking(move || {

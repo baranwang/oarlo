@@ -1,8 +1,10 @@
 // The app's windows: the menu-bar popover, the settings window and the pairing panel.
-// No Dock icon (nsh.json `macos.activationPolicy`); the app keeps running with none open.
+// A menu bar app (nsh.json `macos.activationPolicy`), in the Dock while the settings window is
+// open; the app keeps running with none open.
 import { signal } from "nsh";
 import type { Bounds, Point, Size } from "nsh";
 import { displays, Window } from "nsh/desktop";
+import { Bridge } from "oarlo-desktop";
 
 export type PageName = "overview" | "devices" | "routes" | "agents" | "activity" | "general";
 export const page = signal<PageName>("overview");
@@ -43,7 +45,8 @@ export function openSettings(to?: PageName) {
   if (to) page.set(to);
   const open = Window.get("settings");
   if (open) return open.focus();
-  Window.open(views.settings!, {
+  void Bridge.setDockIcon(true).catch(() => {});
+  const win = Window.open(views.settings!, {
     id: "settings",
     kind: "normal",
     title: "Oarlo",
@@ -52,7 +55,10 @@ export function openSettings(to?: PageName) {
     defaultPosition: "center",
     restoreBounds: true,
     titleBar: { style: "hidden", height: 52, controlsOffset: { x: 24, y: 24 } },
-  }).focus();
+  });
+  // In the Dock while the settings window is open; a menu bar app again once it closes.
+  win.on("close", () => void Bridge.setDockIcon(false).catch(() => {}));
+  win.focus();
 }
 
 /** The pairing panel: on the settings window when it is open, else a small window of its own. */

@@ -25,6 +25,7 @@ function fake(state: any, calls: { op: string; body: any }[]) {
   return {
     "oarlo-desktop": {
       "Bridge.start": async () => "started",
+      "Bridge.setDockIcon": async () => {},
       // The app draws its controls headless (no AppKit here).
       "Bridge.nativeControls": false,
       "Bridge.request": async (op: string, body: string) => {
