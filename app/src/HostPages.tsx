@@ -12,7 +12,7 @@ import down from "../assets/icons/arrow-down-s-line.svg";
 import add from "../assets/icons/add-line.svg";
 import edit from "../assets/icons/edit-line.svg";
 import {
-  ago, Brand, Button, Chevron, CountBadge, HostMark, Icon, Kubai, linkText, nav, Page, Row, RouteIcon, routeAddress, routeTitle,
+  ago, Brand, Button, Chevron, CountBadge, HostMark, Icon, Kubai, KubaiTaps, linkText, nav, Page, Row, RouteIcon, routeAddress, routeTitle, tapCounter,
   routeTypeText, Section, Spinner, StatusDot,
 } from "./ui";
 
@@ -68,9 +68,13 @@ export function Hosts() {
       <Scroll class="flex-1" contentClass="gap-4 pb-10 pt-2">
         <Section footer={editing() ? t("hosts.order_help") : undefined}>
           <Each of={hosts()} key={(h) => h.id}>
-            {(h) => (
-              <View role={editing() ? undefined : "button"} testID={`host-${h().id}`} accessibilityLabel={hostName(h())} onPress={editing() ? undefined : () => nav.push({ name: "host", id: h().id })} class="flex-row items-center gap-3 px-4 py-3 active:bg-border">
-                <HostMark kind={h().kind} />
+            {(h) => {
+              const { taps, tapped } = tapCounter();
+              return (
+              <View role={editing() ? undefined : "button"} testID={`host-${h().id}`} accessibilityLabel={hostName(h())} onPress={editing() ? undefined : tapped(() => nav.push({ name: "host", id: h().id }))} class="flex-row items-center gap-3 px-4 py-3 active:bg-border">
+                <KubaiTaps.Provider value={taps}>
+                  <HostMark kind={h().kind} />
+                </KubaiTaps.Provider>
                 <View class="flex-1 gap-0.5">
                   <Text class="line-clamp-1 text-[17px] text-foreground">{hostName(h())}</Text>
                   <LinkLine id={h().id} />
@@ -83,7 +87,8 @@ export function Hosts() {
                 </If>
                 <View class="absolute bottom-0 left-16 right-0 h-px bg-border" />
               </View>
-            )}
+              );
+            }}
           </Each>
           <Row testID="add-host" title={t("hosts.add")} left={<View class="h-9 w-9 items-center justify-center"><Icon src={add} class="h-6 w-6 tint-foreground" /></View>} onPress={() => nav.push({ name: "add" })} last />
         </Section>

@@ -1,11 +1,12 @@
 // Shared pieces of the phone UI, after the Figma "Mobile" components (docs/design/mobile.md §5):
 // ink pill buttons, inset cards on `secondary`, glass buttons for navigation, Kubai identity
 // icons, brand marks for agents and networks, Remix icons for controls. Colors are tokens only.
-import { Image, Text, View } from "nsh";
+import { Image, signal, Text, untracked, View } from "nsh";
 import { createNavStack, NavPage } from "nsh/base";
 import { t } from "nsh/i18n";
 import type { JSX } from "nsh";
 import { Brand, Kubai, type BrandName, type KubaiName } from "./icons";
+import { KubaiTaps } from "./kubai-motion";
 import type { Agent, Host, Link, Request, Route as HostRoute, RouteType, Status } from "./hosts";
 import { hostName } from "./hosts";
 
@@ -19,7 +20,16 @@ import search from "../assets/icons/search-line.svg";
 import globe from "../assets/icons/global-line.svg";
 import tools from "../assets/icons/tools-line.svg";
 
-export { Brand, Kubai };
+export { Brand, Kubai, KubaiTaps };
+
+/**
+ * A control's taps, for the Kubai icons inside it (put them under `<KubaiTaps.Provider value={taps}>`):
+ * each tap plays them once, as Kubai plays its icons on touch screens.
+ */
+export function tapCounter() {
+  const taps = signal(0);
+  return { taps, tapped: <A extends unknown[]>(fn: (...a: A) => void) => (...a: A) => { taps.set(untracked(taps) + 1); fn(...a); } };
+}
 
 export type Route =
   | { name: "home" }
@@ -274,15 +284,16 @@ export function Row(props: {
   danger?: boolean;
   last?: boolean;
 }) {
+  const { taps, tapped } = tapCounter();
   return (
     <View
       role={props.onPress ? "button" : undefined}
       testID={props.testID}
       accessibilityLabel={props.title}
-      onPress={props.onPress}
+      onPress={props.onPress ? tapped(() => props.onPress?.()) : undefined}
       class={`min-h-12 flex-row items-center gap-3 px-4 py-3 ${props.onPress ? "active:bg-border" : ""}`}
     >
-      {props.left}
+      <KubaiTaps.Provider value={taps}>{props.left}</KubaiTaps.Provider>
       <View class="flex-1 gap-0.5">
         <Text class={`line-clamp-1 text-[17px] ${props.danger ? "text-destructive" : "text-foreground"}`}>{props.title}</Text>
         <If when={props.detail}>

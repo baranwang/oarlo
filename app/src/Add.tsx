@@ -10,7 +10,7 @@ import {
 } from "./hosts";
 import appIcon from "../assets/logo/appicon-static.svg";
 import check from "../assets/icons/check-line.svg";
-import { Brand, Button, Chevron, HostMark, Icon, Kubai, nav, Page, RouteIcon, routeHost, routeTitle, Section, Spinner } from "./ui";
+import { Brand, Button, Chevron, HostMark, Icon, Kubai, KubaiTaps, nav, Page, RouteIcon, routeHost, routeTitle, Section, Spinner, tapCounter } from "./ui";
 
 /** Opens a pairing link (from the camera, a paste or a tap). */
 export function openLink(text: string): boolean {
@@ -265,9 +265,10 @@ export function AddHost() {
 
 /** A choice in the Tailscale sheet: an icon, a title, what it means, a chevron. */
 function Choice(props: { icon: any; title: string; detail: string; onPress: () => void; testID: string }) {
+  const { taps, tapped } = tapCounter();
   return (
-    <View role="button" testID={props.testID} accessibilityLabel={props.title} onPress={props.onPress} class="flex-row items-center gap-3 rounded-[22px] bg-secondary px-4 py-4 active:opacity-70">
-      {props.icon}
+    <View role="button" testID={props.testID} accessibilityLabel={props.title} onPress={tapped(() => props.onPress())} class="flex-row items-center gap-3 rounded-[22px] bg-secondary px-4 py-4 active:opacity-70">
+      <KubaiTaps.Provider value={taps}>{props.icon}</KubaiTaps.Provider>
       <View class="flex-1 gap-0.5">
         <Text class="text-[17px] text-foreground">{props.title}</Text>
         <Text class="text-[13px] text-muted-foreground">{props.detail}</Text>

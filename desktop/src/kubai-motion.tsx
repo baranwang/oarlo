@@ -2,8 +2,10 @@
 // scripts/kubai-canvas.mjs) on a canvas whose moving numbers are tracks over one animated value,
 // 0 at rest, 1 hovered, 2 at rest again. The platform moves the value on its frame clock; no
 // JavaScript runs while an icon moves. Kubai's timing: 460 ms on bezier(.22, 1, .36, 1).
-import { AnimatedValue, Canvas, cleanup, colorScheme, effect, reduceMotion, signal } from "nsh";
-import type { AnimatedNode, CanvasGradient, CanvasNumber, CanvasRenderingContext2D } from "nsh";
+// The desktop plays it while the pointer is over the control; the phone once per tap (KubaiTaps).
+// The phone app's copy is written by scripts/icons.py: edit desktop/src/kubai-motion.tsx.
+import { AnimatedValue, Canvas, cleanup, colorScheme, context, effect, reduceMotion, signal, untracked } from "nsh";
+import type { Accessor, AnimatedNode, CanvasGradient, CanvasNumber, CanvasRenderingContext2D } from "nsh";
 import DATA from "./kubai-motion.json";
 
 type Num = number | [number];
@@ -23,6 +25,13 @@ const BOX = { x: -2.5, y: -5.5, side: 36 };
 const LIFT = 200; // scripts/kubai-canvas.mjs
 const rgba = (hex: string, a: number) => (a >= 1 ? hex : `rgba(${parseInt(hex.slice(1, 3), 16)},${parseInt(hex.slice(3, 5), 16)},${parseInt(hex.slice(5, 7), 16)},${a})`);
 
+/**
+ * A control's tap count, for the icons inside it: a phone control (a row, a card) provides it and
+ * counts its taps, and each change plays the icons once, to the hover pose and back, as Kubai's
+ * runtime plays them on touch screens.
+ */
+export const KubaiTaps = context<Accessor<number> | null>(null);
+
 /** One Kubai icon, `size` square; `hover` plays the motion forward and back. `at` holds it at one point of the motion (tests). */
 export function KubaiMotion(props: { name: string; size: number; hover?: boolean; at?: number }) {
   const icon = ICONS[props.name];
@@ -30,6 +39,24 @@ export function KubaiMotion(props: { name: string; size: number; hover?: boolean
   const live = signal(false);
   let p: AnimatedValue | undefined;
   let turn = 0;
+  const start = () => {
+    if (!p) {
+      p = new AnimatedValue(0);
+      live.set(true);
+    }
+  };
+  // A tap: on to the hover pose (from where the motion is) and back to rest.
+  const once = async () => {
+    const me = ++turn;
+    const v = p!;
+    let u = (await v.stop()).value;
+    if (me !== turn) return;
+    if (u >= 2) u = 0;
+    else if (u > 1) u = 2 - u;
+    v.set(u);
+    if (!(await v.timing(1, { duration: DURATION * (1 - u), easing: EASE })).finished || me !== turn) return;
+    if ((await v.timing(2, { duration: DURATION, easing: EASE })).finished && me === turn) v.set(0);
+  };
   const play = async (hover: boolean) => {
     const me = ++turn;
     const v = p!;
@@ -52,12 +79,18 @@ export function KubaiMotion(props: { name: string; size: number; hover?: boolean
   effect(() => {
     if (props.at !== undefined) return;
     const hover = !!props.hover && !reduceMotion();
-    if (hover && !p) {
-      p = new AnimatedValue(0);
-      live.set(true);
-    }
+    if (hover) start();
     if (p) void play(hover);
   });
+  const taps = KubaiTaps();
+  if (taps) {
+    const seen = untracked(taps);
+    effect(() => {
+      if (taps() === seen || props.at !== undefined || untracked(reduceMotion)) return;
+      start();
+      void once();
+    });
+  }
   cleanup(() => void p?.stop());
 
   const draw = (cx: CanvasRenderingContext2D) => {

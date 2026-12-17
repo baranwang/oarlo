@@ -40,7 +40,7 @@
     - 侧边栏：概览 `layout-dashboard`、设备 `tablet-smartphone`（设备包括手机和平板）、线路 `route`（一条从 A 到 B 的路）、Agent `bot`（AI 助手，不用终端）、活动 `history`、通用 `settings`。
     - 权限请求 `key-round`（正在请求授权；盾牌加勾像「已通过」）、提问 `circle-help`、计划 `list-checks`。
     - 首页空状态 `messages`（空的是会话列表）；测试连接 `radar`（探测），停用 `ban`。
-  - 桌面端悬停时播放 Kubai 的动效：`scripts/kubai-canvas.mjs` 用 Kubai 自己的渲染代码采样，编译成画布指令和动画轨道（`desktop/src/kubai-motion.json`），由 `desktop/src/kubai-motion.tsx` 交给 NSH 原生动画值播放。手机端图标保持静止。
+  - 桌面端悬停时播放 Kubai 的动效：`scripts/kubai-canvas.mjs` 用 Kubai 自己的渲染代码采样，编译成画布指令和动画轨道（`desktop/src/kubai-motion.json`），由 `desktop/src/kubai-motion.tsx` 交给 NSH 原生动画值播放：桌面端鼠标悬停在控件上时播放，手机端点一下控件播放一次（到悬停姿态再回来）。手机端的播放器和数据是 `scripts/icons.py` 复制过去的。
 - **Logo**：形状已定（「oarlo」，l 是一支桨，lo 是桨和桨架）。原稿和生成脚本在 logo 那边的 `brand/final`。Figma 里单独一页「Logo」：左边「Logo · 组件」是组件，右边「Logo · 总览」是所有形态和规范：
   - `Logo/Lockup`：Color（浅色背景）、Dark（深色背景）、Reverse（全白，放在品牌色或图片上）、Mono（单色，跟随 foreground）。
   - `Logo/Symbol`：只有「lo」，空间不够放字标时用。Color、Mono、Reverse。
