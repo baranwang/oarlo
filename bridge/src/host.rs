@@ -15,7 +15,7 @@ use std::{
     io::{self, Read, Write},
     net::{IpAddr, Ipv4Addr, SocketAddr},
     os::unix::fs::OpenOptionsExt,
-    path::{Path, PathBuf},
+    path::Path,
     process::Command,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -241,67 +241,6 @@ pub fn private_source() -> Option<&'static str> {
     }
 }
 
-/// The MagicDNS name of this Mac's node when Surge, not the system, puts it on the tailnet: Surge runs
-/// Tailscale in user space (a `[Tailscale …]` section of its profile), so no interface holds a 100.x
-/// address and `classify` never sees it. Other devices reach the Mac through it only with
-/// `allow-peer-access = true`. The name is the section's `hostname`, with the tailnet's `*.ts.net`
-/// domain when the profile names it (else the short name, which MagicDNS resolves too).
-/// Only these keys are read; the profile also holds secrets, which are never kept or logged.
-pub fn surge_tailscale() -> Option<String> {
-    let dir = std::env::var_os("HOME")
-        .map(PathBuf::from)?
-        .join("Library/Application Support/Surge/Profiles");
-    let mut files: Vec<_> = fs::read_dir(dir)
-        .ok()?
-        .flatten()
-        .map(|e| e.path())
-        .filter(|p| p.extension().is_some_and(|x| x == "conf"))
-        .collect();
-    files.sort();
-    let profiles: Vec<String> = files
-        .iter()
-        .filter_map(|f| fs::read_to_string(f).ok())
-        .collect();
-    let host = profiles.iter().find_map(|p| surge_profile_node(p))?;
-    // The tailnet's domain may be named in another profile of the same Surge (a rule, a remote copy).
-    Some(match profiles.iter().find_map(|p| tailnet_domain(p)) {
-        Some(d) if !host.contains('.') => format!("{host}.{d}"),
-        _ => host,
-    })
-}
-
-/// A tailnet's MagicDNS domain named in `text` ("tail692374.ts.net").
-fn tailnet_domain(text: &str) -> Option<&str> {
-    text.split(|c: char| !(c.is_ascii_alphanumeric() || c == '.' || c == '-'))
-        .find(|w| w.ends_with(".ts.net") && w.split('.').count() == 3)
-}
-
-fn surge_profile_node(profile: &str) -> Option<String> {
-    let mut in_ts = false;
-    let (mut host, mut peers) = (None, false);
-    for line in profile.lines().map(str::trim) {
-        if line.starts_with('[') {
-            if in_ts && host.is_some() {
-                break;
-            }
-            in_ts = line.to_ascii_lowercase().starts_with("[tailscale");
-            continue;
-        }
-        let Some((k, v)) = line.split_once('=').filter(|_| in_ts) else {
-            continue;
-        };
-        match k.trim() {
-            "hostname" => host = Some(v.trim().to_string()),
-            "allow-peer-access" => peers = v.trim() == "true",
-            _ => {}
-        }
-    }
-    let host = host.filter(|h| {
-        peers && !h.is_empty() && h.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
-    })?;
-    Some(tailnet_domain(profile).map_or(host.clone(), |d| format!("{host}.{d}")))
-}
-
 /// Every route of this host in trying order, turned-off ones included (`"off": true`):
 /// the `bound` addresses (localhost only when it is the only one),
 /// the tunnel, and the routes added by hand.
@@ -329,14 +268,6 @@ pub fn route_list(home: &Path, bound: &[SocketAddr]) -> Vec<Value> {
             r
         })
         .collect();
-    // Surge's Tailscale node, when the server listens and no interface is on the tailnet already.
-    if let Some(port) = bound.first().map(SocketAddr::port)
-        && !out.iter().any(|r| r["label"] == "Tailscale")
-        && private_source() == Some("Surge")
-        && let Some(name) = surge_tailscale()
-    {
-        out.push(json!({"type": "private", "url": format!("ws://{name}:{port}"), "label": "Tailscale", "source": "Surge"}));
-    }
     if let Some(t) = crate::tunnel::route(home) {
         out.push(t);
     }
@@ -628,27 +559,6 @@ impl Codes {
 #[cfg(test)]
 mod tests {
     use super::*;
-
-    #[test]
-    fn surge_tailscale_node() {
-        let p = "[General]\n[Tailscale my-tailnet]\nauth-key = tskey-x\nhostname = surge-mbp\nallow-peer-access = true\n[Rule]\nDOMAIN-SUFFIX, tail692374.ts.net, Tailscale\n";
-        assert_eq!(
-            surge_profile_node(p).as_deref(),
-            Some("surge-mbp.tail692374.ts.net")
-        );
-        assert_eq!(
-            surge_profile_node(&p.replace("tail692374.ts.net", "x.example")).as_deref(),
-            Some("surge-mbp")
-        );
-        assert_eq!(
-            surge_profile_node(&p.replace("allow-peer-access = true", "")),
-            None
-        );
-        assert_eq!(
-            surge_profile_node("[Tailscale t]\nhostname = a b\nallow-peer-access = true"),
-            None
-        );
-    }
 
     #[test]
     fn codes_are_single_use_and_locked_after_wrong_tries() {
