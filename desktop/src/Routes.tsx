@@ -8,7 +8,7 @@ import { t } from "nsh/i18n";
 import { act, request, state, tailscaleRoute, type Route } from "./state";
 import {
   Brand, Button, CheckMark, ChoiceCard, Chevron, Dot, FormRow, Group, HostIcon, Kubai, Link, ListRow, MONO, PageHeader, Popup,
-  ProblemRow, RouteIcon, routeAddress, routeTitle, routeTypeText, Sheet, SheetWindow, Spinner, Toggle, below, type Tone,
+  ProblemRow, RouteIcon, routeAddress, routeTitle, routeTypeText, Sheet, SheetWindow, Spinner, Toggle, type Tone,
 } from "./ui";
 
 type Panel = null | "tailscale" | "private" | "public" | "tunnel" | "ponte" | "detail";
@@ -154,7 +154,7 @@ export function RoutesPage() {
         right={
           <Button
             label={t("routes.add")}
-            onPress={(e) => void Menu.popup((["private", "ponte", "tunnel", "public"] as const).map((k) => ({ label: t(`routes.add_${k}`), onSelect: () => panel.set(k) })), below(e))}
+            onPress={(at) => void Menu.popup((["private", "ponte", "tunnel", "public"] as const).map((k) => ({ label: t(`routes.add_${k}`), onSelect: () => panel.set(k) })), at)}
             testID="add-route"
           />
         }

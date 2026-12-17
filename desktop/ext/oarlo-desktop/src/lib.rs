@@ -17,6 +17,11 @@ impl Bridge {
         blocking(start).await.map_err(|e| e.to_string())?
     }
 
+    /// Whether this host draws the system's own controls (src/controls.rs): macOS.
+    pub fn native_controls() -> bool {
+        cfg!(target_os = "macos")
+    }
+
     /// Runs `op` with a JSON `body` and resolves its JSON result.
     pub async fn request(op: String, body: String) -> Result<String, String> {
         blocking(move || {
@@ -31,6 +36,15 @@ impl Bridge {
 #[native_module("oarlo-desktop")]
 fn native(registry: &mut Registry) {
     registry.module::<Bridge>();
+}
+
+#[cfg(target_os = "macos")]
+mod controls;
+
+/// The system's own controls on macOS (`oarlo.switch`, `oarlo.popup`, `oarlo.button`).
+#[native_components(macos)]
+fn components(components: &nsh_platform_macos::Components) {
+    controls::register(components);
 }
 
 fn running() -> bool {
@@ -74,7 +88,8 @@ fn dispatch(op: &str, body: &Value) -> Result<Value, String> {
                 .then(|| bridge("pair_code").ok())
                 .flatten()
                 .map(|mut p| {
-                    p["qr"] = json!(setup::qr_rows(p["link"].as_str().unwrap_or("")).unwrap_or_default());
+                    p["qr"] =
+                        json!(setup::qr_rows(p["link"].as_str().unwrap_or("")).unwrap_or_default());
                     p
                 });
             let routes = bridge("routes").unwrap_or(json!({"routes": [], "tailscale": false}));
@@ -110,14 +125,25 @@ fn dispatch(op: &str, body: &Value) -> Result<Value, String> {
             let _ = setup::uninstall(None);
             let _ = bridge("reset_credentials");
             let home = ipc::home();
-            for f in ["devices.json", "routes.json", "settings.json", "tunnel.json", "activity.jsonl", "host.json"] {
+            for f in [
+                "devices.json",
+                "routes.json",
+                "settings.json",
+                "tunnel.json",
+                "activity.jsonl",
+                "host.json",
+            ] {
                 let _ = std::fs::remove_file(home.join(f));
             }
             Ok(json!({"ok": true}))
         }
         // Everything else is the daemon's: routes, devices, service, port, tunnel, activity.
         _ => {
-            let mut req = if body.is_object() { body.clone() } else { json!({}) };
+            let mut req = if body.is_object() {
+                body.clone()
+            } else {
+                json!({})
+            };
             req["op"] = op.into();
             let reply = ipc::request(&ipc::socket_path(), &req).map_err(|e| e.to_string())?;
             match reply["error"].as_str() {

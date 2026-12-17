@@ -2,7 +2,9 @@
 // page 141:5, section Components 146:25): sizes, paddings, type and tokens as the design sets them.
 // macOS 27 controls (push buttons, switches, pop-up buttons) are drawn to the library's sizes.
 import { cleanup, colorScheme, effect, Image, pixelRatio, registerFont, signal, Text, untracked, View } from "nsh";
-import type { Point, PressEvent } from "nsh";
+import { nativeComponent } from "nsh";
+import type { Point, PressEvent, ViewRef } from "nsh";
+import { Bridge } from "oarlo-desktop";
 import { Menu, Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import type { JSX } from "nsh";
@@ -34,15 +36,35 @@ export const Spinner = (props: { size?: number }) => (
   <Image src={loader} class="animate-spin tint-text-secondary" style={{ width: props.size ?? 14, height: props.size ?? 14 }} />
 );
 
-// ---- macOS 27 controls ----
+// ---- controls ----
+//
+// On macOS the system draws them (ext/oarlo-desktop/src/controls.rs: NSButton, NSSwitch,
+// NSPopUpButton); elsewhere, and in headless tests, the app draws them after the design's
+// macOS controls.
+
+/** Whether this host gives the system's controls. */
+const NATIVE = (() => {
+  try {
+    return Bridge.nativeControls();
+  } catch {
+    return false;
+  }
+})();
+const NativeButton = nativeComponent<{ title: string; kind: string; disabled: boolean }, { press: null }>("oarlo.button", { props: ["title", "kind", "disabled"], events: ["press"] });
+const NativeSwitch = nativeComponent<{ on: boolean; disabled: boolean }, { change: { on: boolean } }>("oarlo.switch", { props: ["on", "disabled"], events: ["change"] });
+const NativePopup = nativeComponent<{ items: { value: string; title: string }[]; value: string; disabled: boolean }, { change: { value: string } }>("oarlo.popup", {
+  props: ["items", "value", "disabled"],
+  events: ["change"],
+});
 
 /**
- * A push button: `bordered` (gray, the default), `prominent` (accent), `destructive`.
- * 24 tall, 6 radius, 16 side padding, 13 medium label (the library's "Buttons", Content Area).
+ * A push button: `bordered` (the default), `prominent` (the accent: the window's default button),
+ * `destructive`. `onPress` gets the point under the button's bottom left corner, for a menu it opens.
+ * Drawn: 24 tall, 6 radius, 16 side padding, 13 medium label (the library's "Buttons").
  */
 export function Button(props: {
   label: string;
-  onPress: (e: PressEvent) => void;
+  onPress: (below: Point) => void;
   kind?: "bordered" | "prominent" | "destructive";
   disabled?: boolean;
   loading?: boolean;
@@ -51,6 +73,25 @@ export function Button(props: {
 }) {
   const kind = () => props.kind ?? "bordered";
   const off = () => props.disabled || props.loading;
+  if (NATIVE) {
+    let ref: ViewRef | undefined;
+    const press = async () => {
+      const m = await ref?.measure();
+      props.onPress(m ? { x: m.pagePosition.x, y: m.pagePosition.y + m.bounds.size.height + 4 } : { x: 0, y: 0 });
+    };
+    return (
+      <NativeButton
+        ref={(r) => (ref = r)}
+        testID={props.testID}
+        accessibilityLabel={props.label}
+        title={props.label}
+        kind={kind()}
+        disabled={!!off()}
+        onPress={() => void press()}
+        class={props.wide ? "self-stretch" : ""}
+      />
+    );
+  }
   const bg = () => ({ bordered: "bg-control-fill", prominent: "bg-control", destructive: "bg-danger-fill" })[kind()];
   const fg = () => ({ bordered: "text-foreground", prominent: "text-white", destructive: "text-destructive" })[kind()];
   return (
@@ -59,7 +100,7 @@ export function Button(props: {
       testID={props.testID}
       accessibilityLabel={props.label}
       accessibilityState={{ disabled: !!off() }}
-      onPress={(e) => !off() && props.onPress(e)}
+      onPress={(e) => !off() && props.onPress(below(e))}
       class={`h-6 flex-row items-center justify-center gap-1.5 rounded-[6px] px-4 active:opacity-75 ${bg()} ${off() ? "opacity-45" : ""} ${props.wide ? "self-stretch" : ""}`}
     >
       <If when={props.loading}>
@@ -77,19 +118,22 @@ export const Link = (props: { label: string; onPress: () => void; testID?: strin
   </Text>
 );
 
-/** The switch: a 40×18 track in the accent with a 24×15 pill knob (the library's "Toggles / Switches", Medium). */
-export const Toggle = (props: { on: boolean; onChange: (on: boolean) => void; label: string; testID?: string; disabled?: boolean }) => (
-  <View
-    role="switch"
-    testID={props.testID}
-    accessibilityLabel={props.label}
-    accessibilityState={{ checked: props.on, disabled: !!props.disabled }}
-    onPress={() => !props.disabled && props.onChange(!props.on)}
-    class={`h-[18px] w-10 justify-center rounded-full px-px ${props.on ? "items-end bg-control" : "items-start bg-switch-off"} ${props.disabled ? "opacity-45" : ""}`}
-  >
-    <View class="h-[15px] w-6 rounded-full bg-white shadow-sm" />
-  </View>
-);
+/** A switch. Drawn: a 40×18 track in the accent with a 24×15 pill knob (the library's "Toggles / Switches"). */
+export const Toggle = (props: { on: boolean; onChange: (on: boolean) => void; label: string; testID?: string; disabled?: boolean }) =>
+  NATIVE ? (
+    <NativeSwitch testID={props.testID} accessibilityLabel={props.label} on={props.on} disabled={!!props.disabled} onChange={(e) => props.onChange(e.on)} />
+  ) : (
+    <View
+      role="switch"
+      testID={props.testID}
+      accessibilityLabel={props.label}
+      accessibilityState={{ checked: props.on, disabled: !!props.disabled }}
+      onPress={() => !props.disabled && props.onChange(!props.on)}
+      class={`h-[18px] w-10 justify-center rounded-full px-px ${props.on ? "items-end bg-control" : "items-start bg-switch-off"} ${props.disabled ? "opacity-45" : ""}`}
+    >
+      <View class="h-[15px] w-6 rounded-full bg-white shadow-sm" />
+    </View>
+  );
 
 /** A pop-up button's face (24 tall, label and the up-down chevron); the menu itself is the caller's. */
 export const PopupFace = (props: { label: string; width?: number }) => (
@@ -99,9 +143,21 @@ export const PopupFace = (props: { label: string; width?: number }) => (
   </View>
 );
 
-/** A pop-up button: the face, and the list it opens. */
+/** A pop-up button: the system's on macOS; elsewhere a drawn face that opens the system's menu. */
 export function Popup(props: { value: string; items: { value: string; title: string }[]; onChange: (v: string) => void; width?: number; label: string; testID?: string }) {
   const title = () => props.items.find((i) => i.value === props.value)?.title ?? "";
+  if (NATIVE)
+    return (
+      <NativePopup
+        testID={props.testID}
+        accessibilityLabel={props.label}
+        items={props.items}
+        value={props.value}
+        disabled={false}
+        onChange={(e) => props.onChange(e.value)}
+        style={props.width ? { width: props.width } : undefined}
+      />
+    );
   return (
     <View
       role="button"
