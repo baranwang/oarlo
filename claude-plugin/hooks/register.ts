@@ -3,6 +3,11 @@ import type { EngineInterface, Register } from 'claude-code'
 // Delivers what the Oarlo bridge drops in ~/.oarlo/sessions/<session id>/inbox:
 // {"text", "wait"} becomes a prompt shown as the user's own, {"stop": true} ends the
 // running turn. A heartbeat file tells the bridge this plugin is live in the session.
+//
+// hooks.json: PermissionRequest waits for the phone up to a day. Claude draws its own dialog
+// alongside and takes whichever answer comes first; at the timeout it kills the hook and the
+// dialog stays, so a short one (it was 600 s) dropped questions off the phone while the desktop
+// still waited.
 const ID = /[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}/gi
 
 // The id we hold can be stale (a queued notification can take the turn over); the
