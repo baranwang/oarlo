@@ -67,8 +67,24 @@ function ScanSheet(props: { open: boolean; onClose: () => void }) {
       <If when={props.open}>
         <View testID="scan-sheet" class="flex-1 bg-black">
           <NativeScanner class="flex-1" onCode={(e) => found(e.value)} onDenied={() => blocked("add.scan_denied")} onUnavailable={() => blocked("add.scan_unavailable")} />
-          <View class="absolute bottom-0 left-0 right-0 items-center gap-4 px-6 pb-12">
-            <Text class="text-center text-subheadline text-white">{note() ?? t("add.scan_hint")}</Text>
+          {/* The viewfinder: the camera dimmed round a 64-step square with white corners, the hint under it. */}
+          <View class="pointer-events-none absolute inset-0">
+            <View class="flex-1 bg-black/50" />
+            <View class="flex-row">
+              <View class="flex-1 bg-black/50" />
+              <View testID="scan-frame" class="h-64 w-64">
+                <View class="absolute left-0 top-0 h-8 w-8 rounded-tl-2xl border-l-4 border-t-4 border-white" />
+                <View class="absolute right-0 top-0 h-8 w-8 rounded-tr-2xl border-r-4 border-t-4 border-white" />
+                <View class="absolute bottom-0 left-0 h-8 w-8 rounded-bl-2xl border-b-4 border-l-4 border-white" />
+                <View class="absolute bottom-0 right-0 h-8 w-8 rounded-br-2xl border-b-4 border-r-4 border-white" />
+              </View>
+              <View class="flex-1 bg-black/50" />
+            </View>
+            <View class="flex-1 items-center bg-black/50 px-8 pt-6">
+              <Text class="text-center text-subheadline text-white">{note() ?? t("add.scan_hint")}</Text>
+            </View>
+          </View>
+          <View class="absolute bottom-0 left-0 right-0 items-center px-6 pb-12">
             {/* Over the camera: white text, as the system camera's own controls. */}
             <Text role="button" testID="scan-cancel" onPress={props.onClose} class="px-6 py-3 text-body font-semibold text-white active:opacity-60">
               {t("pair.cancel")}
