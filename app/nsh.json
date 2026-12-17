@@ -3,6 +3,13 @@
   "id": "wang.baran.oarlo",
   "version": "0.1.0",
   "build": 1,
+  "store": {
+    "ios": {
+      "appId": "6848790576",
+      "usesNonExemptEncryption": false,
+      "betaGroups": ["Internal"]
+    }
+  },
   "updater": {
     "url": "https://github.com/baranwang/oarlo/releases/latest/download/phone.json",
     "publicKey": "w7oil9YK+tZu+8eZ27HYCqZ7FN6+gs2Eksan8iZCmu0=",
@@ -138,6 +145,7 @@
   },
   "ios": {
     "infoPlist": {
+      "ITSAppUsesNonExemptEncryption": false,
       "NSCameraUsageDescription": "Oarlo uses the camera to scan the pairing code shown on your computer.",
       "CFBundleDevelopmentRegion": "en",
       "CFBundleLocalizations": [
