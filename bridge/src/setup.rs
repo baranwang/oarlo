@@ -46,7 +46,8 @@ pub fn encode(s: &str) -> String {
 
 const CLI: &str = if cfg!(windows) { "oarlo.exe" } else { "oarlo" };
 
-/// The plugin's hooks run `$HOME/.oarlo/bin/oarlo` (and do nothing without it).
+/// The plugin's hooks run `~/.oarlo/bin/oarlo` (and do nothing without it); `~` is
+/// `$HOME`, else `%USERPROFILE%` (Windows sets no HOME, and Git Bash adds none).
 pub fn bin_link() -> Result<PathBuf, String> {
     let home = std::env::home_dir().ok_or("no home folder")?;
     Ok(home.join(".oarlo/bin").join(CLI))

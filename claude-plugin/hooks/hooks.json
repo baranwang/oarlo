@@ -8,7 +8,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "b=\"$HOME/.oarlo/bin/oarlo\"; [ -x \"$b\" ] && exec \"$b\" hook; exit 0",
+            "command": "b=\"${HOME:-$USERPROFILE}/.oarlo/bin/oarlo\"; [ -x \"$b\" ] && exec \"$b\" hook; exit 0",
             "timeout": 10
           }
         ]
@@ -19,7 +19,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "b=\"$HOME/.oarlo/bin/oarlo\"; [ -x \"$b\" ] && exec \"$b\" hook; exit 0",
+            "command": "b=\"${HOME:-$USERPROFILE}/.oarlo/bin/oarlo\"; [ -x \"$b\" ] && exec \"$b\" hook; exit 0",
             "timeout": 10
           }
         ]
@@ -30,7 +30,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "b=\"$HOME/.oarlo/bin/oarlo\"; [ -x \"$b\" ] && exec \"$b\" hook; exit 0",
+            "command": "b=\"${HOME:-$USERPROFILE}/.oarlo/bin/oarlo\"; [ -x \"$b\" ] && exec \"$b\" hook; exit 0",
             "timeout": 10
           }
         ]
@@ -41,7 +41,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "b=\"$HOME/.oarlo/bin/oarlo\"; [ -x \"$b\" ] && exec \"$b\" hook; exit 0",
+            "command": "b=\"${HOME:-$USERPROFILE}/.oarlo/bin/oarlo\"; [ -x \"$b\" ] && exec \"$b\" hook; exit 0",
             "timeout": 10
           }
         ]
@@ -52,7 +52,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "b=\"$HOME/.oarlo/bin/oarlo\"; [ -x \"$b\" ] && exec \"$b\" hook; exit 0",
+            "command": "b=\"${HOME:-$USERPROFILE}/.oarlo/bin/oarlo\"; [ -x \"$b\" ] && exec \"$b\" hook; exit 0",
             "timeout": 10
           }
         ]
@@ -63,7 +63,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "b=\"$HOME/.oarlo/bin/oarlo\"; [ -x \"$b\" ] && exec \"$b\" hook; exit 0",
+            "command": "b=\"${HOME:-$USERPROFILE}/.oarlo/bin/oarlo\"; [ -x \"$b\" ] && exec \"$b\" hook; exit 0",
             "timeout": 10
           }
         ]
@@ -74,7 +74,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "b=\"$HOME/.oarlo/bin/oarlo\"; [ -x \"$b\" ] && exec \"$b\" hook; exit 0",
+            "command": "b=\"${HOME:-$USERPROFILE}/.oarlo/bin/oarlo\"; [ -x \"$b\" ] && exec \"$b\" hook; exit 0",
             "timeout": 10
           }
         ]
@@ -85,7 +85,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "b=\"$HOME/.oarlo/bin/oarlo\"; [ -x \"$b\" ] && exec \"$b\" hook; exit 0",
+            "command": "b=\"${HOME:-$USERPROFILE}/.oarlo/bin/oarlo\"; [ -x \"$b\" ] && exec \"$b\" hook; exit 0",
             "timeout": 10
           }
         ]
@@ -96,7 +96,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "b=\"$HOME/.oarlo/bin/oarlo\"; [ -x \"$b\" ] && exec \"$b\" hook; exit 0",
+            "command": "b=\"${HOME:-$USERPROFILE}/.oarlo/bin/oarlo\"; [ -x \"$b\" ] && exec \"$b\" hook; exit 0",
             "timeout": 86400
           }
         ]
