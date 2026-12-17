@@ -351,10 +351,10 @@ export function ListRow(props: {
   );
 }
 
-/** A grouped-form row: label (and description), one trailing control; 14 in, 9 above and below. */
+/** A grouped-form row: label (and description), one trailing control; 14 in, every row 48 tall with or without a description. */
 export function FormRow(props: { label: string; description?: string; right?: JSX.Element; last?: boolean; testID?: string }) {
   return (
-    <View testID={props.testID} class="min-h-11 flex-row items-center gap-3 px-3.5 py-2.5">
+    <View testID={props.testID} class="min-h-12 flex-row items-center gap-3 px-3.5 py-[7px]">
       <View class="flex-1 gap-0.5">
         <Text class="text-[13px] leading-[18px] text-foreground">{props.label}</Text>
         <If when={props.description}>

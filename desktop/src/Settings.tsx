@@ -659,6 +659,7 @@ function General() {
     <>
       <PageHeader title={t("nav.general")} />
       <Body>
+        <View class="gap-4">
         <Group>
           <FormRow
             label={t("gen.login")}
@@ -723,6 +724,7 @@ function General() {
           <FormRow label={t("gen.credentials")} description={t("gen.reset_help")} right={<Button label={t("gen.reset")} onPress={() => void reset()} testID="reset" />} />
           <FormRow label={t("gen.uninstall")} description={t("gen.uninstall_help")} right={<Button label={t("gen.uninstall_button")} kind="destructive" onPress={() => void uninstall()} testID="uninstall" />} last />
         </Group>
+        </View>
       </Body>
     </>
   );
