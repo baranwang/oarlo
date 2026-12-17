@@ -1,5 +1,5 @@
 [tools]
-rust = "1.98.1"
+rust = { version = "1.98.1", targets = "aarch64-apple-ios,aarch64-apple-ios-sim" }
 "github:longbridge/nsh" = "0.9.0"
 
 [tasks.bridge]

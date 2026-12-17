@@ -121,5 +121,15 @@
         1.333333
       ]
     }
+  },
+  "dependencies": {
+    "oarlo-app": {
+      "path": "ext/oarlo-app"
+    }
+  },
+  "ios": {
+    "infoPlist": {
+      "NSCameraUsageDescription": "Oarlo uses the camera to scan the pairing code shown on your computer."
+    }
   }
 }

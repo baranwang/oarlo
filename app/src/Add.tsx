@@ -1,8 +1,9 @@
 // Adding a host: the first-run welcome, the "Add host" page, the pairing checklist and its
 // errors, and the "Connect to the Tailscale network" sheet. docs/design/mobile.md §2.1, §4.1, §4.6;
 // Figma Mobile "Onboarding" and "连接 · 手机端".
-import { Clipboard, Image, signal, Text, View } from "nsh";
-import { AlertDialog, Input, Sheet } from "nsh/base";
+import { Clipboard, Image, nativeComponent, signal, Text, View } from "nsh";
+import { AlertDialog, Dialog, Input, Sheet } from "nsh/base";
+import { Scanner } from "oarlo-app";
 import { t } from "nsh/i18n";
 import {
   type Check, checking, checkRoutes, confirmPairing, device, type PairError, pairing, parseLink, parseManual, reachable,
@@ -42,12 +43,48 @@ export function failureText(e: PairError, routes: Route[]): string {
   return t("err.lan");
 }
 
+/** The camera's QR scanner (app/ext/oarlo-app, iOS). */
+const NativeScanner = nativeComponent<{}, { code: { value: string }; denied: null; unavailable: null }>("oarlo.scanner", { props: [], events: ["code", "denied", "unavailable"] });
+const HAS_SCANNER = (() => {
+  try {
+    return Scanner.available();
+  } catch {
+    return false;
+  }
+})();
+
+/** Scanning the pairing code: the camera fills the screen; a pairing link starts pairing, anything else says so. */
+function ScanSheet(props: { open: boolean; onClose: () => void }) {
+  const note = signal<string | null>(null);
+  const found = (value: string) => {
+    if (openLink(value)) props.onClose();
+    else note.set(t("add.scan_not_oarlo"));
+  };
+  const blocked = (key: "add.scan_denied" | "add.scan_unavailable") => note.set(t(key));
+  return (
+    <Dialog open={props.open} animation="slide" onOpenChange={({ open }) => !open && props.onClose()}>
+      <If when={props.open}>
+        <View testID="scan-sheet" class="flex-1 bg-black">
+          <NativeScanner class="flex-1" onCode={(e) => found(e.value)} onDenied={() => blocked("add.scan_denied")} onUnavailable={() => blocked("add.scan_unavailable")} />
+          <View class="absolute bottom-0 left-0 right-0 items-center gap-4 px-6 pb-12">
+            <Text class="text-center text-subheadline text-white">{note() ?? t("add.scan_hint")}</Text>
+            <Button label={t("pair.cancel")} onPress={props.onClose} testID="scan-cancel" />
+          </View>
+        </View>
+      </If>
+    </Dialog>
+  );
+}
+
 /** The three ways to add a host. */
 function Ways(props: { onManual: () => void }) {
   const error = signal<string | null>(null);
+  const scanning = signal(false);
+  // Without the in-app scanner (Android, the desktop's web build), the system camera opens the oarlo:// link.
   const scan = () =>
-    // shortcut: no in-app scanner yet (nsh-extra's Camera takes photos, it doesn't read codes); the system camera opens the oarlo:// link.
-    void AlertDialog.show({ title: t("add.scan"), description: t("add.scan_how"), actions: [{ id: "ok", label: t("common.ok"), role: "cancel" }] });
+    HAS_SCANNER
+      ? scanning.set(true)
+      : void AlertDialog.show({ title: t("add.scan"), description: t("add.scan_how"), actions: [{ id: "ok", label: t("common.ok"), role: "cancel" }] });
   const paste = async () => {
     const text = (await Clipboard.readText().catch(() => null)) ?? "";
     error.set(openLink(text) ? null : t("add.paste_bad"));
@@ -58,6 +95,7 @@ function Ways(props: { onManual: () => void }) {
       <Button label={t("add.paste")} onPress={() => void paste()} testID="paste" />
       <Button label={t("add.manual")} plain onPress={props.onManual} testID="manual" />
       <If when={error()}>{(e) => <Text class="text-center text-footnote text-destructive">{e()}</Text>}</If>
+      <ScanSheet open={scanning()} onClose={() => scanning.set(false)} />
     </View>
   );
 }
