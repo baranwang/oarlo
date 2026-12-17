@@ -85,6 +85,8 @@ macOS runner 在私有仓库按 10 倍计费，所以每个平台都有一个开
 
 ### 6.1 Apple（iOS 和 macOS 共用）
 
+开发者账号用 **BARANWANG LTD**（Team ID `T26HL649TA`），和 godwit 同一个。本机钥匙串里已有它的 Developer ID Application 证书；iOS 上架用的 Apple Distribution 证书还要在开发者后台新建。godwit 仓库已经配过同一个团队的 App Store Connect API key，可以用同一把（注意这里 `ASC_KEY_P8` 存的是 `.p8` 原文，godwit 存的是 base64）。
+
 | 名字 | 类型 | 内容 |
 |---|---|---|
 | `APPLE_CERTS_P12` | secret | 从钥匙串把 "Apple Distribution" 和 "Developer ID Application" 两个证书（连同私钥）导出成一个 `.p12`，再 `base64 -i certs.p12 \| pbcopy` |
@@ -95,8 +97,8 @@ macOS runner 在私有仓库按 10 倍计费，所以每个平台都有一个开
 
 | 名字 | 类型 | 内容 |
 |---|---|---|
-| `IOS_PROFILE` | secret | `wang.baran.oarlo` 的 App Store 描述文件，`base64` 编码。要先在开发者后台建独立的 App ID，现在用的通配符 profile 不能上架 |
-| `IOS_SIGN_IDENTITY` | variable | 例如 `Apple Distribution: Baran Wang (D6A44868H2)` |
+| `IOS_PROFILE` | secret | `wang.baran.oarlo` 的 App Store 描述文件，`base64` 编码。要先在 BARANWANG LTD 的开发者后台建独立的 App ID，现在用的通配符 profile 不能上架 |
+| `IOS_SIGN_IDENTITY` | variable | `Apple Distribution: BARANWANG LTD (T26HL649TA)`（已设好） |
 | `ASC_APP_ID` | variable | App Store Connect 里这个 App 的数字 ID |
 | `TESTFLIGHT_GROUP` | variable | 内部测试组的名字 |
 
@@ -106,7 +108,7 @@ macOS runner 在私有仓库按 10 倍计费，所以每个平台都有一个开
 
 | 名字 | 类型 | 内容 |
 |---|---|---|
-| `MAC_SIGN_IDENTITY` | variable | 例如 `Developer ID Application: Baran Wang (D6A44868H2)` |
+| `MAC_SIGN_IDENTITY` | variable | `Developer ID Application: BARANWANG LTD (T26HL649TA)`（已设好） |
 
 证书和 API key 用 6.1 的。
 
@@ -153,6 +155,16 @@ gh secret set NSH_UPDATE_KEY < update.secret
 
 两个 App 在同一个仓库里发版，所以清单不叫默认的 `latest.json`，而是分别叫 `phone.json` 和 `desktop.json`。
 
+### 6.6 Windows 签名
+
+和 godwit 用同一套 Azure Artifact Signing（账号 `BARANWANG`，证书配置 `Godwit`，证书主体是公司名，不是 App 名）。CI 用 OIDC 登录，不存密码：
+
+1. 在 Azure 里 godwit 用的那个应用注册（Microsoft Entra ID → 应用注册）下，「证书和密码 → 联合凭据」加一条 GitHub Actions 凭据：组织 `baranwang`，仓库 `oarlo`，实体类型「分支」，分支 `main`。godwit 那条只信任 godwit 仓库。
+2. 把同样的两个 ID 存到本仓库：`gh secret set AZURE_AD_APPLICATION_CLIENT_ID`、`gh secret set AZURE_AD_TENANT_ID`（值和 godwit 里的一样）。
+3. 想给 Oarlo 单独建证书配置的话，建好后设变量 `WINDOWS_SIGN_PROFILE`；默认用 `Godwit`。
+
+没配这两个 secret 时，Windows job 照常出包，只是不签名，日志里会有提示。签名覆盖 zip 里所有 `.exe` 和 `.dll`（`Oarlo.exe` 和 `bin/oarlo.exe`），由 `scripts/release/windows-zip.py` 和 `scripts/release/sign-windows.ps1` 完成，签好再打包，更新清单记录的是签名后的 SHA-256。
+
 ## 7. Android：先只发 APK
 
 - **现在**：每个正式版和内测版都在 GitHub Release 里附带 APK，官网链接到 `releases/latest` 里的 APK 即可。手机 App 的 TSX 改动走 OTA，侧载安装的 App 也能收到。
@@ -164,7 +176,8 @@ gh secret set NSH_UPDATE_KEY < update.secret
 `build.yml` 的 `windows` job（`WINDOWS_ENABLED` 控制，不需要任何密钥）：在 `windows-latest` 上编 `oarlo.exe`、`nsh package --target windows`，把 `oarlo.exe` 放进 zip 里 `Oarlo.exe` 旁边的 `bin/`，发到 GitHub Release。
 
 - **为什么要带 `oarlo` 命令行**：Claude 的钩子调用 `~/.oarlo/bin/oarlo`，App 启动时从自己旁边的 `bin/` 找到它装过去（`bridge/src/setup.rs` 的 `find_cli`）；没有它，Claude 的会话到不了手机。放在 `bin/` 而不是 `Oarlo.exe` 旁边，是因为 Windows 不区分大小写，`oarlo.exe` 和 `Oarlo.exe` 会是同一个文件。macOS 同理，放在 `Contents/MacOS/bin/oarlo`（通用二进制，单独签名后再签外层）。
-- **还没做**：代码签名（没签的 `.exe` 会被 SmartScreen 提示"未知发布者"）、MSIX 和 Microsoft Store（`nsh package --format msix` 加 `nsh publish windows`）。
+- **签名**：配好 6.6 后用 Azure Artifact Signing 签名、打时间戳，发布者显示为公司名。
+- **暂缓**：MSIX 和 Microsoft Store（`nsh package --format msix` 加 `nsh publish windows`）。
 - **已知限制**（来自移植时的结论）：没装 Git Bash 的电脑上 Claude 用 PowerShell 跑钩子，现有钩子命令跑不起来；npm 装的 `claude.cmd` 启动不了，原生安装器装的 `claude.exe` 可以；ChatGPT 桌面版接入只支持 macOS；还没在 Windows 真机上和手机配对过。
 
 ## 9. 风险和待验证

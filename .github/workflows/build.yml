@@ -5,7 +5,8 @@
 #   MACOS_ENABLED    APPLE_CERTS_P12, APPLE_CERTS_PASSWORD, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8;
 #                    vars MAC_SIGN_IDENTITY
 #   ANDROID_ENABLED  ANDROID_KEYSTORE, ANDROID_KEYSTORE_PASSWORD; vars ANDROID_KEY_ALIAS
-#   WINDOWS_ENABLED  (no secrets: an unsigned .zip for now; MSIX and the Store later)
+#   WINDOWS_ENABLED  signed once AZURE_AD_APPLICATION_CLIENT_ID and AZURE_AD_TENANT_ID exist (Azure
+#                    Artifact Signing, as godwit); vars WINDOWS_SIGN_ACCOUNT, WINDOWS_SIGN_PROFILE
 # Update manifests and OTA packages also need NSH_RELEASE_KEY, NSH_RELEASE_CERT, NSH_UPDATE_KEY
 # and "updater" in the app's nsh.json; without them those steps are skipped.
 name: Build
@@ -133,29 +134,42 @@ jobs:
   windows:
     if: vars.WINDOWS_ENABLED == 'true' && inputs.desktop_full
     runs-on: windows-latest
+    permissions:
+      contents: write # the release
+      id-token: write # Azure signs for this repository's main branch only (OIDC)
+    env:
+      # Signing is on once the Azure app's IDs are secrets here (docs/release.md §6.6); else unsigned.
+      AZURE_CLIENT_ID: ${{ secrets.AZURE_AD_APPLICATION_CLIENT_ID }}
+      AZURE_TENANT_ID: ${{ secrets.AZURE_AD_TENANT_ID }}
+      WINDOWS_SIGN_ENDPOINT: ${{ vars.WINDOWS_SIGN_ENDPOINT || 'https://eus.codesigning.azure.net/' }}
+      WINDOWS_SIGN_ACCOUNT: ${{ vars.WINDOWS_SIGN_ACCOUNT || 'BARANWANG' }}
+      WINDOWS_SIGN_PROFILE: ${{ vars.WINDOWS_SIGN_PROFILE || 'Godwit' }}
     defaults:
       run:
         shell: bash
     steps:
       - uses: actions/checkout@v4
       - uses: jdx/mise-action@v5
-      - name: Package, with the oarlo CLI the hooks run
+      - name: Log in to Azure for signing (OIDC)
+        if: env.AZURE_CLIENT_ID != ''
+        uses: azure/login@v3
+        with:
+          client-id: ${{ env.AZURE_CLIENT_ID }}
+          tenant-id: ${{ env.AZURE_TENANT_ID }}
+          allow-no-subscriptions: true # only the signing role is needed
+      - name: Set up signing
+        if: env.AZURE_CLIENT_ID != ''
+        shell: pwsh
         run: |
+          Install-Module ArtifactSigning -RequiredVersion 0.1.20 -Force -Repository PSGallery
+          "WINDOWS_SIGN=1" >> $env:GITHUB_ENV
+      - name: Package, with the oarlo CLI the hooks run, signed
+        run: |
+          [ "${WINDOWS_SIGN:-}" = 1 ] || echo "::notice::Unsigned: set up Azure Artifact Signing (docs/release.md §6.6)"
           cargo build --release -p oarlo
           (cd desktop && nsh package --target windows --app-version "$VERSION" --build "$BUILD" -o "$RUNNER_TEMP/out")
           mkdir -p dist
-          zip="dist/Oarlo-$VERSION-windows-x86_64.zip"
-          cp "$RUNNER_TEMP/out/Oarlo.zip" "$zip"
-          # In bin/ beside Oarlo.exe, where the app looks for it (setup.rs find_cli): Windows takes
-          # oarlo.exe and Oarlo.exe for one file. Under the archive's own top folder, if it has one.
-          python - "$zip" target/release/oarlo.exe <<'PY'
-          import sys, zipfile
-          with zipfile.ZipFile(sys.argv[1], "a", zipfile.ZIP_DEFLATED) as z:
-              names = z.namelist()
-              top = names[0].split("/")[0] + "/" if names and all(n.startswith(names[0].split("/")[0] + "/") for n in names) else ""
-              z.write(sys.argv[2], top + "bin/oarlo.exe")
-              print("\n".join(z.namelist()[:20]))
-          PY
+          python scripts/release/windows-zip.py "$RUNNER_TEMP/out/Oarlo.zip" target/release/oarlo.exe "dist/Oarlo-$VERSION-windows-x86_64.zip"
       - name: GitHub Release
         run: scripts/release/upload.sh dist/Oarlo-*-windows-*.zip
       - uses: actions/upload-artifact@v4
