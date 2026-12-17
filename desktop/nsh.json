@@ -3,6 +3,12 @@
   "id": "wang.baran.oarlo.desktop",
   "version": "0.1.0",
   "build": 1,
+  "updater": {
+    "url": "https://github.com/baranwang/oarlo/releases/latest/download/desktop.json",
+    "channels": { "beta": "https://github.com/baranwang/oarlo/releases/download/beta/desktop.json" },
+    "publicKey": "w7oil9YK+tZu+8eZ27HYCqZ7FN6+gs2Eksan8iZCmu0=",
+    "packages": { "roots": ["mvV+HYAZr3/7SOKsAO/n8+dnI/geMk3ZKUYWZVeFq98="] }
+  },
   "application": {
     "quitMode": "explicit"
   },
