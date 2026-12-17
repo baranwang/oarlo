@@ -89,15 +89,17 @@ test("devices: revoke asks first", async () => {
   expect(app.dialogs()[0]).toMatchObject({ title: "Revoke Baran's iPad?" });
 });
 
-test("routes: kinds with routes show, empty ones don't; a switch turns a route off", async () => {
+test("routes: one list in trying order, moved across kinds; a switch turns a route off", async () => {
   const calls: any[] = [];
   const app = await open("./views.tsx", opts(base(), calls));
   await app.press("id:nav-routes");
-  await app.waitFor("id:routes-public");
-  expect(app.shows("id:routes-lan")).toBe(true);
-  // No provider is singled out, and an empty kind isn't shown.
-  expect(app.shows("id:routes-private")).toBe(false);
+  await app.waitFor("id:routes");
+  // No provider is singled out.
   expect(app.shows("text:Tailscale")).toBe(false);
+  // The tunnel up past the local network: one order, whatever the kind.
+  await app.rightClick("id:route-wss://oarlo.example.com");
+  await app.chooseMenuItem("Move up");
+  expect(calls).toContainEqual({ op: "route_order", body: { urls: ["wss://oarlo.example.com", "ws://192.168.1.20:7600"] } });
   await app.press("role:switch[Tunnel]");
   await app.waitFor("text:Off");
   expect(calls).toContainEqual({ op: "route_set", body: { url: "wss://oarlo.example.com", off: true } });
@@ -109,7 +111,6 @@ test("routes: with only the local network, one note shows the two ways to be rea
   const app = await open("./views.tsx", opts(s, []));
   await app.press("id:nav-routes");
   await app.waitFor("id:routes-away");
-  expect(app.shows("id:routes-public")).toBe(false);
   await app.press("id:add-private");
   await app.waitFor("id:private-panel");
 });
@@ -163,13 +164,12 @@ test("first run: the guide replaces the overview", async () => {
   await app.waitFor("text:2 steps left to reach this host from your phone");
 });
 
-test("routes: a private network found by itself sits in its kind and opens its details", async () => {
+test("routes: a private network found by itself opens its details", async () => {
   const s = base();
   s.routes.splice(1, 0, { type: "private", url: "ws://100.82.14.7:7600", label: "Tailscale", source: "Surge", off: false, state: "available" });
   const app = await open("./views.tsx", opts(s, []));
   await app.press("id:nav-routes");
   expect(app.shows("text:/via Surge/")).toBe(true);
-  expect(app.shows("id:routes-private")).toBe(true);
   await app.press("id:route-ws://100.82.14.7:7600");
   await app.waitFor("id:route-detail");
   expect(app.shows("text:100.82.14.7:7600")).toBe(true);

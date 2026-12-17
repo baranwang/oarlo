@@ -293,9 +293,9 @@ pub fn route_list(home: &Path, bound: &[SocketAddr]) -> Vec<Value> {
             .collect()
     };
     let (order, off) = (urls("order"), urls("off"));
-    // Routes named in `order` first, in that order; new ones after, as found.
-    // By kind (the local network, then private networks, then public addresses: a device tries
-    // the nearest first), then as `order` names them within a kind; new ones after, as found.
+    // Routes named in `order` first, in that order, whatever their kind: devices try them top
+    // down. New ones after, nearest kind first (the local network, private networks, public
+    // addresses), as found.
     out.sort_by_key(|r| {
         let rank = match r["type"].as_str() {
             Some("lan") => 0,
@@ -303,11 +303,11 @@ pub fn route_list(home: &Path, bound: &[SocketAddr]) -> Vec<Value> {
             _ => 2,
         };
         (
-            rank,
             order
                 .iter()
                 .position(|u| r["url"] == u.as_str())
                 .unwrap_or(usize::MAX),
+            rank,
         )
     });
     for r in &mut out {
@@ -743,18 +743,22 @@ mod tests {
         assert!(add_route(dir.path(), "ws://oarlo.example.com", Some("public"), None).is_err());
         assert!(add_route(dir.path(), "wss://10.0.0.2:7600", Some("public"), None).is_err());
         add_route(dir.path(), "wss://oarlo.example.com", Some("public"), None).unwrap();
-        // Listed by kind: private before public, whatever order they were added in.
+        // Unordered, the nearest kind comes first: private before public.
+        let kinds = |dir: &Path| -> Vec<String> {
+            route_list(dir, &[])
+                .iter()
+                .map(|r| r["type"].as_str().unwrap().to_string())
+                .collect()
+        };
+        assert_eq!(kinds(dir.path()), ["private", "tunnel"]);
+        // Ordered by the user, across kinds.
         set_setting(
             dir.path(),
             "order",
             json!(["wss://oarlo.example.com", "ws://my-mac:7600"]),
         )
         .unwrap();
-        let kinds: Vec<_> = route_list(dir.path(), &[])
-            .iter()
-            .map(|r| r["type"].as_str().unwrap().to_string())
-            .collect();
-        assert_eq!(kinds, ["private", "tunnel"]);
+        assert_eq!(kinds(dir.path()), ["tunnel", "private"]);
     }
 
     #[test]

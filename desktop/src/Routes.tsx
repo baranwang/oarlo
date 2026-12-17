@@ -2,7 +2,8 @@
 // network; found by itself), private networks (the phone on the same network tool: Tailscale,
 // ZeroTier, WireGuard, Surge Ponte, …; found by itself when the system has its interface, else
 // added by hand) and public addresses (nothing on the phone: a Cloudflare tunnel Oarlo makes, or
-// an address the user has). Devices try them in that order, and within a kind in the user's order.
+// an address the user has). Devices try them top down in the user's order, whatever their kind;
+// new ones come after, nearest kind first.
 import { openUrl, signal, Text, View } from "nsh";
 import { AlertDialog, Input } from "nsh/base";
 import { Menu } from "nsh/desktop";
@@ -20,7 +21,6 @@ const detailUrl = signal<string | null>(null);
 const privateNet = signal<Network>("Tailscale");
 
 type Kind = "lan" | "private" | "public";
-const KINDS: Kind[] = ["lan", "private", "public"];
 export const kindOf = (r: Pick<Route, "type">): Kind => (r.type === "lan" ? "lan" : r.type === "private" ? "private" : "public");
 
 const STATE_TONE: Record<Route["state"], Tone> = { in_use: "live", available: "success", unreachable: "destructive", off: "hollow" };
@@ -37,17 +37,14 @@ function reason(r: Route): string {
   return t("routes.reason_public");
 }
 
-/** Moves a route past its neighbor of the same kind (devices try the kinds in a fixed order). */
+/** Moves a route one place up or down the trying order. */
 async function move(url: string, by: number) {
-  const all = state()?.routes ?? [];
-  const r = all.find((x) => x.url === url);
-  if (!r) return;
-  const same = all.filter((x) => kindOf(x) === kindOf(r)).map((x) => x.url);
-  const i = same.indexOf(url);
+  const urls = (state()?.routes ?? []).map((x) => x.url);
+  const i = urls.indexOf(url);
   const j = i + by;
-  if (j < 0 || j >= same.length) return;
-  [same[i], same[j]] = [same[j], same[i]];
-  await act("route_order", { urls: KINDS.flatMap((k) => (k === kindOf(r) ? same : all.filter((x) => kindOf(x) === k).map((x) => x.url))) });
+  if (i < 0 || j < 0 || j >= urls.length) return;
+  [urls[i], urls[j]] = [urls[j], urls[i]];
+  await act("route_order", { urls });
 }
 
 async function removeRoute(r: Route) {
@@ -127,38 +124,34 @@ export function RouteRows(props: { onOpen?: (r: Route) => void }) {
   );
 }
 
-/** One kind's routes on the Routes page, when it has any: a switch on each, right-click for details, moving, removing. */
-function KindGroup(props: { kind: Kind }) {
-  const routes = () => (state()?.routes ?? []).filter((r) => kindOf(r) === props.kind);
+/** The routes on the Routes page in trying order: a switch on each, right-click for details, moving, removing. */
+function RouteGroup() {
+  const routes = () => state()?.routes ?? [];
   return (
-    <If when={routes().length > 0}>
-      <GroupHeader title={t(`kind.${props.kind}`)} />
-      <Group testID={`routes-${props.kind}`}>
-        <Each of={routes()} key={(r) => r.url}>
-          {(r, i) => (
-            <View
-              onContextMenu={(e) =>
-                void Menu.popup(
-                  [
-                    { label: t("routes.details"), onSelect: () => openDetail(r()) },
-                    r().manual && { label: t("routes.edit"), onSelect: () => openEdit(r()) },
-                    { type: "separator" as const },
-                    { label: t("routes.move_up"), disabled: i() === 0, onSelect: () => void move(r().url, -1) },
-                    { label: t("routes.move_down"), disabled: i() === routes().length - 1, onSelect: () => void move(r().url, 1) },
-                    (r().manual || r().type === "tunnel") && { type: "separator" as const },
-                    (r().manual || r().type === "tunnel") && { label: t("routes.remove"), onSelect: () => void removeRoute(r()) },
-                  ],
-                  e.pagePosition,
-                )
-              }
-            >
-              <RouteRow r={r()} last={i() === routes().length - 1} onOpen={() => openDetail(r())} />
-            </View>
-          )}
-        </Each>
-      </Group>
-      <Text class="px-1 pt-1 text-caption text-text-secondary">{t(`kind.${props.kind}_help`)}</Text>
-    </If>
+    <Group testID="routes">
+      <Each of={routes()} key={(r) => r.url}>
+        {(r, i) => (
+          <View
+            onContextMenu={(e) =>
+              void Menu.popup(
+                [
+                  { label: t("routes.details"), onSelect: () => openDetail(r()) },
+                  r().manual && { label: t("routes.edit"), onSelect: () => openEdit(r()) },
+                  { type: "separator" as const },
+                  { label: t("routes.move_up"), disabled: i() === 0, onSelect: () => void move(r().url, -1) },
+                  { label: t("routes.move_down"), disabled: i() === routes().length - 1, onSelect: () => void move(r().url, 1) },
+                  (r().manual || r().type === "tunnel") && { type: "separator" as const },
+                  (r().manual || r().type === "tunnel") && { label: t("routes.remove"), onSelect: () => void removeRoute(r()) },
+                ],
+                e.pagePosition,
+              )
+            }
+          >
+            <RouteRow r={r()} last={i() === routes().length - 1} onOpen={() => openDetail(r())} />
+          </View>
+        )}
+      </Each>
+    </Group>
   );
 }
 
@@ -192,7 +185,7 @@ export function RoutesPage() {
         }
       />
       <View testID="route-list" class="flex-1 gap-2 px-6 pb-6">
-        <Each of={KINDS}>{(k) => <KindGroup kind={k()} />}</Each>
+        <RouteGroup />
         <If when={(state()?.routes ?? []).every((r) => kindOf(r) === "lan")}>
           <AwayCallout />
         </If>
