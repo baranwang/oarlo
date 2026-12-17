@@ -216,6 +216,12 @@ const Spacer = () => <View class="flex-1" />;
 function TailscaleSheet() {
   const choice = signal<"already" | "signin">("already");
   const found = () => tailscaleRoute();
+  // The bridge sees Tailscale by this Mac's network interface on the tailnet. An app that runs
+  // Tailscale inside itself gives the system no such interface: after a while, say so and point
+  // to entering the address by hand rather than checking forever.
+  const gaveUp = signal(false);
+  const wait = setTimeout(() => gaveUp.set(true), 10000);
+  cleanup(() => clearTimeout(wait));
   effect(() => {
     if (!found() || choice() !== "already") return;
     const timer = setTimeout(() => panel.set(null), 1200);
@@ -231,7 +237,7 @@ function TailscaleSheet() {
       intro={t("ts.intro")}
       footer={
         <>
-          <Button label={t("ts.manual")} onPress={() => panel.set("private")} />
+          <Button label={t("ts.manual")} kind={gaveUp() && !found() ? "prominent" : "bordered"} onPress={() => panel.set("private")} />
           <Spacer />
           <Cancel />
           <If when={choice() === "signin"} else={<Button label={t("common.done")} kind="prominent" disabled={!found()} onPress={() => panel.set(null)} />}>
@@ -250,10 +256,12 @@ function TailscaleSheet() {
         status={
           choice() === "already" ? (
             <>
-              <If when={found()} else={<Spinner />}>
+              <If when={found()} else={<If when={!gaveUp()}><Spinner /></If>}>
                 <CheckMark />
               </If>
-              <Text class="text-[11px] text-text-secondary">{found() ? t("ts.found", { address: routeAddress(found()!.url) }) : t("ts.checking")}</Text>
+              <Text class="flex-1 text-[11px] text-text-secondary">
+                {found() ? t("ts.found", { address: routeAddress(found()!.url) }) : gaveUp() ? t("ts.not_seen") : t("ts.checking")}
+              </Text>
             </>
           ) : undefined
         }
