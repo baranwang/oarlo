@@ -89,8 +89,9 @@ macOS runner 在私有仓库按 10 倍计费，所以每个平台都有一个开
 
 | 名字 | 类型 | 内容 |
 |---|---|---|
-| `APPLE_CERTS_P12` | secret | 从钥匙串把 "Apple Distribution" 和 "Developer ID Application" 两个证书（连同私钥）导出成一个 `.p12`，再 `base64 -i certs.p12 \| pbcopy` |
-| `APPLE_CERTS_PASSWORD` | secret | 导出时设的密码 |
+| `APPLE_CERTS_P12` | secret | iOS 用："Apple Distribution" 证书连同私钥导出的 `.p12`，`base64 -i certs.p12 \| pbcopy` |
+| `MAC_CERTS_P12` | secret | Mac 用："Developer ID Application" 证书连同私钥导出的 `.p12`，同样 base64 |
+| `APPLE_CERTS_PASSWORD` | secret | 两个 `.p12` 共用的密码 |
 | `ASC_KEY_ID`、`ASC_ISSUER_ID`、`ASC_KEY_P8` | secret | App Store Connect → 用户和访问 → 集成 → App Store Connect API，建一个"App 管理"权限的密钥；`ASC_KEY_P8` 是 `.p8` 文件的内容。上传 TestFlight、提审、公证都用它 |
 
 ### 6.2 iOS（`IOS_ENABLED`）
