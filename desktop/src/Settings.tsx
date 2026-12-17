@@ -292,7 +292,7 @@ function Overview() {
       </Each>
       <GroupHeader title={t("nav.routes")} />
       <Group>
-        <RouteRows compact onOpen={() => page.set("routes")} />
+        <RouteRows onOpen={() => page.set("routes")} />
       </Group>
       <If when={devices().length > 0}>
         <GroupHeader title={t("nav.devices")} />
@@ -792,7 +792,7 @@ function FirstRun() {
           </Step>
           <Step n={3} title={t("setup.s3")} done={done[2]()} current={current() === 2}>
             <Inset>
-              <RouteRows compact />
+              <RouteRows />
             </Inset>
             <If when={lanOnly()}>
               <Text class="text-[11px] leading-[14px] text-text-secondary">{t("setup.lan_only")}</Text>

@@ -5,7 +5,7 @@ import { AlertDialog } from "nsh/base";
 import { t } from "nsh/i18n";
 import {
   connectHost, device, hostById, hostName, hosts, links, moveHost, moveRoute, removeHost, renameDevice, renameHost,
-  requests, type Route, routeTests, setRouteOff, tailscaleSheet, testRoute,
+  requests, ROUTE_KINDS, type Route, type RouteKind, routeKind, routeTests, setRouteOff, tailscaleSheet, testRoute,
 } from "./hosts";
 import up from "../assets/icons/arrow-up-s-line.svg";
 import down from "../assets/icons/arrow-down-s-line.svg";
@@ -41,6 +41,12 @@ function LinkLine(props: { id: string; center?: boolean }) {
     </View>
   );
 }
+
+const KIND_TEXT = {
+  lan: ["rkind.lan", "rkind.lan_help"],
+  private: ["rkind.private", "rkind.private_help"],
+  public: ["rkind.public", "rkind.public_help"],
+} as const satisfies Record<RouteKind, readonly [string, string]>;
 
 export function Hosts() {
   // shortcut: order changes with up/down buttons in edit mode, not by dragging; add drag once NSH lists can reorder.
@@ -158,37 +164,43 @@ export function HostDetail(props: { id: string }) {
                 <Text class="pt-2 text-center text-[13px] text-destructive">{`${t("err.identity_title")}. ${t("err.identity_body")}`}</Text>
               </If>
             </View>
-            <Section
-              title={t("detail.routes")}
-              footer={t("detail.routes_help")}
-              right={
-                <If when={host().routes.length > 1}>
-                  <Text role="button" testID="edit-routes" onPress={() => ordering.set(!ordering())} class="text-[13px] font-semibold text-foreground active:opacity-60">
-                    {ordering() ? t("hosts.done") : t("detail.edit_order")}
-                  </Text>
-                </If>
-              }
-            >
-              <Each of={host().routes} key={(r) => r.url}>
-                {(r, i) => (
-                  <Row
-                    testID={`route-${r().url}`}
-                    title={routeTitle(r())}
-                    detail={routeAddress(r().url)}
-                    mono
-                    left={<View class="h-9 w-9 items-center justify-center"><RouteIcon route={r()} /></View>}
-                    right={
-                      <If when={ordering()} else={<Text class={`text-[15px] ${STATE_CLASS[routeState(props.id, r())]}`}>{t(`rstate.${routeState(props.id, r())}`)}</Text>}>
-                        <MoveButtons label={r().url} onMove={(by) => moveRoute(props.id, r().url, by)} />
-                      </If>
-                    }
-                    chevron={!ordering()}
-                    onPress={ordering() ? undefined : () => nav.push({ name: "route", host: props.id, url: r().url })}
-                    last={i() === host().routes.length - 1}
-                  />
-                )}
-              </Each>
-            </Section>
+            <View class="flex-row items-center px-9 pt-2">
+              <Text class="flex-1 text-[20px] font-semibold text-foreground">{t("detail.routes")}</Text>
+              <If when={host().routes.length > 1}>
+                <Text role="button" testID="edit-routes" onPress={() => ordering.set(!ordering())} class="text-[13px] font-semibold text-foreground active:opacity-60">
+                  {ordering() ? t("hosts.done") : t("detail.edit_order")}
+                </Text>
+              </If>
+            </View>
+            <Each of={ROUTE_KINDS.filter((k) => host().routes.some((r) => routeKind(r) === k))}>
+              {(k) => {
+                const rs = () => host().routes.filter((r) => routeKind(r) === k());
+                return (
+                  <Section title={t(KIND_TEXT[k()][0])} footer={t(KIND_TEXT[k()][1])} testID={`routes-${k()}`}>
+                    <Each of={rs()} key={(r) => r.url}>
+                      {(r, i) => (
+                        <Row
+                          testID={`route-${r().url}`}
+                          title={routeTitle(r())}
+                          detail={routeAddress(r().url)}
+                          mono
+                          left={<View class="h-9 w-9 items-center justify-center"><RouteIcon route={r()} /></View>}
+                          right={
+                            <If when={ordering()} else={<Text class={`text-[15px] ${STATE_CLASS[routeState(props.id, r())]}`}>{t(`rstate.${routeState(props.id, r())}`)}</Text>}>
+                              <MoveButtons label={r().url} onMove={(by) => moveRoute(props.id, r().url, by)} />
+                            </If>
+                          }
+                          chevron={!ordering()}
+                          onPress={ordering() ? undefined : () => nav.push({ name: "route", host: props.id, url: r().url })}
+                          last={i() === rs().length - 1}
+                        />
+                      )}
+                    </Each>
+                  </Section>
+                );
+              }}
+            </Each>
+            <Text class="px-9 text-[13px] text-muted-foreground">{t("detail.routes_help")}</Text>
             <If when={(host().agents ?? []).length > 0}>
               <Section title={t("detail.agents")}>
                 <Each of={host().agents ?? []}>

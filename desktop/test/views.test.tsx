@@ -89,18 +89,20 @@ test("devices: revoke asks first", async () => {
   expect(app.dialogs()[0]).toMatchObject({ title: "Revoke Baran's iPad?" });
 });
 
-test("routes: Tailscale not set up is a plain row with Set up…; a switch turns a route off", async () => {
+test("routes: three kinds, an empty one offers to add; a switch turns a route off", async () => {
   const calls: any[] = [];
   const app = await open("./views.tsx", opts(base(), calls));
   await app.press("id:nav-routes");
-  await app.waitFor("id:tailscale-not-set-up");
-  expect(app.shows("text:/Not set up/")).toBe(true);
+  await app.waitFor("id:routes-private-empty");
+  expect(app.shows("text:Local network")).toBe(true);
+  expect(app.shows("text:Public addresses")).toBe(true);
+  // No provider is singled out: an empty kind is a plain row.
+  expect(app.shows("text:Tailscale")).toBe(false);
   await app.press("role:switch[Tunnel]");
   await app.waitFor("text:Off");
   expect(calls).toContainEqual({ op: "route_set", body: { url: "wss://oarlo.example.com", off: true } });
-  await app.press("id:tailscale-set-up");
-  await app.waitFor("id:tailscale-panel");
-  expect(app.shows("text:Checking… no Tailscale network yet")).toBe(true);
+  await app.press("id:add-private");
+  await app.waitFor("id:private-panel");
 });
 
 test("routes: a public address must be https", async () => {
@@ -109,17 +111,14 @@ test("routes: a public address must be https", async () => {
   await app.press("id:nav-routes");
   await app.waitFor("id:route-list");
   await app.press("id:add-route");
-  // A system menu: its items are the menu's, not views.
-  expect(app.menu()?.map((m) => m.label)).toEqual(["Private network address…", "Surge Ponte…", "Tunnel…", "Public address…"]);
+  // A system menu of the two kinds one adds: its items are the menu's, not views.
+  expect(app.menu()?.map((m) => m.label)).toEqual(["Private network…", "Public address…"]);
   await app.chooseMenuItem("Public address…");
   await app.waitFor("id:public-panel");
-  await app.type("id:route-address", "http://oarlo.example.com");
-  await app.waitFor("text:Tunnels and public addresses must use an encrypted connection (https).");
-  expect(app.enabled("id:route-add")).toBe(false);
-  await app.clear("id:route-address");
-  await app.type("id:route-address", "https://oarlo.example.com");
-  await app.press("id:route-add");
-  expect(calls).toContainEqual({ op: "route_add", body: { url: "wss://oarlo.example.com", public: true } });
+  await app.press("id:tunnel-have");
+  await app.type("id:tunnel-url", "https://oarlo.example.com");
+  await app.press("id:tunnel-add");
+  expect(calls).toContainEqual({ op: "route_add", body: { url: "wss://oarlo.example.com", kind: "public" } });
 });
 
 test("pairing panel: code, countdown, routes", async () => {
@@ -155,28 +154,29 @@ test("first run: the guide replaces the overview", async () => {
   await app.waitFor("text:2 steps left to reach this host from your phone");
 });
 
-test("routes: the Tailscale row opens its details, with where the network comes from", async () => {
+test("routes: a private network found by itself sits in its kind and opens its details", async () => {
   const s = base();
   s.routes.splice(1, 0, { type: "private", url: "ws://100.82.14.7:7600", label: "Tailscale", source: "Surge", off: false, state: "available" });
   const app = await open("./views.tsx", opts(s, []));
   await app.press("id:nav-routes");
   expect(app.shows("text:/via Surge/")).toBe(true);
-  expect(app.shows("id:tailscale-not-set-up")).toBe(false);
+  expect(app.shows("id:routes-private-empty")).toBe(false);
   await app.press("id:route-ws://100.82.14.7:7600");
   await app.waitFor("id:route-detail");
   expect(app.shows("text:100.82.14.7:7600")).toBe(true);
 });
 
-test("routes: a Surge Ponte name becomes a .sgponte route", async () => {
+test("routes: a private network added by hand names its network (Surge Ponte: name.sgponte)", async () => {
   const calls: any[] = [];
   const app = await open("./views.tsx", opts(base(), calls));
   await app.press("id:nav-routes");
-  await app.press("id:add-route");
-  await app.chooseMenuItem("Surge Ponte…");
-  await app.waitFor("id:ponte-panel");
-  expect(app.enabled("id:ponte-add")).toBe(false);
-  await app.type("id:ponte-name", "My-Mac.sgponte");
+  await app.press("id:add-private");
+  await app.waitFor("id:private-panel");
+  expect(app.enabled("id:route-add")).toBe(false);
+  await app.press("id:private-network");
+  await app.chooseMenuItem("Surge Ponte");
+  await app.type("id:route-address", "My-Mac");
   await app.waitFor("text:/my-mac\\.sgponte:7600/");
-  await app.press("id:ponte-add");
-  expect(calls).toContainEqual({ op: "route_add", body: { url: "ws://my-mac.sgponte:7600", public: false } });
+  await app.press("id:route-add");
+  expect(calls).toContainEqual({ op: "route_add", body: { url: "ws://my-mac.sgponte:7600", kind: "private", network: "Surge Ponte" } });
 });

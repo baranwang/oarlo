@@ -1,29 +1,33 @@
-// Routes: one flat list in trying order, Tailscale set-up, adding a private-network address, a
-// public address or a tunnel. docs/design/desktop.md §5.3; Figma Desktop "连接 · 主机端" (185:12261),
-// Route Row 148:390, Choice Card 190:13725, the setup sheets (420 wide).
-import { cleanup, effect, openUrl, signal, Text, View } from "nsh";
+// Routes, in three kinds by what a phone needs to reach this Mac: the local network (the same
+// network; found by itself), private networks (the phone on the same network tool: Tailscale,
+// ZeroTier, WireGuard, Surge Ponte, …; found by itself when the system has its interface, else
+// added by hand) and public addresses (nothing on the phone: a Cloudflare tunnel Oarlo makes, or
+// an address the user has). Devices try them in that order, and within a kind in the user's order.
+import { openUrl, signal, Text, View } from "nsh";
 import { AlertDialog, Input } from "nsh/base";
 import { Menu } from "nsh/desktop";
 import { t } from "nsh/i18n";
-import { act, request, state, tailscaleRoute, type Route } from "./state";
+import { act, request, state, type Route } from "./state";
 import {
-  Brand, Button, CheckMark, ChoiceCard, Chevron, Dot, FormRow, Group, HostIcon, Kubai, Link, ListRow, MONO, PageHeader, Popup,
+  Brand, Button, CheckMark, ChoiceCard, Chevron, Dot, FormRow, Group, GroupHeader, Kubai, Link, ListRow, MONO, PageHeader, Popup,
   ProblemRow, RouteIcon, routeAddress, routeTitle, routeTypeText, Sheet, SheetWindow, Spinner, Toggle, type Tone,
 } from "./ui";
 
-type Panel = null | "tailscale" | "private" | "public" | "tunnel" | "ponte" | "detail";
+type Panel = null | "private" | "public" | "detail";
 export const panel = signal<Panel>(null);
 /** The route the detail sheet shows. */
 const detailUrl = signal<string | null>(null);
+/** The network "Add a private network" starts on. */
+const privateNet = signal<Network>("Tailscale");
+
+type Kind = "lan" | "private" | "public";
+const KINDS: Kind[] = ["lan", "private", "public"];
+export const kindOf = (r: Pick<Route, "type">): Kind => (r.type === "lan" ? "lan" : r.type === "private" ? "private" : "public");
 
 const STATE_TONE: Record<Route["state"], Tone> = { in_use: "live", available: "success", unreachable: "destructive", off: "hollow" };
 
-/** "私有网络 · 通过 Surge" beside a Tailscale route; the type beside other named routes. */
-function note(r: Route): string | undefined {
-  if (r.label === "Tailscale") return `${routeTypeText("private")} · ${r.source ? t("routes.via", { app: r.source }) : t("routes.via_this_mac")}`;
-  if (r.label && r.label !== "This computer" && r.type !== "tunnel") return routeTypeText(r.type);
-  return undefined;
-}
+/** Which app put this Mac on a private network, beside its name ("通过 Surge"). */
+const note = (r: Route) => (r.type === "private" && r.source ? t("routes.via", { app: r.source }) : undefined);
 
 /** Why a route can't be reached, in words (Route Row, Unreachable: the reason under it). */
 function reason(r: Route): string {
@@ -34,13 +38,17 @@ function reason(r: Route): string {
   return t("routes.reason_public");
 }
 
+/** Moves a route past its neighbor of the same kind (devices try the kinds in a fixed order). */
 async function move(url: string, by: number) {
-  const urls = (state()?.routes ?? []).map((r) => r.url);
-  const i = urls.indexOf(url);
+  const all = state()?.routes ?? [];
+  const r = all.find((x) => x.url === url);
+  if (!r) return;
+  const same = all.filter((x) => kindOf(x) === kindOf(r)).map((x) => x.url);
+  const i = same.indexOf(url);
   const j = i + by;
-  if (i < 0 || j < 0 || j >= urls.length) return;
-  [urls[i], urls[j]] = [urls[j], urls[i]];
-  await act("route_order", { urls });
+  if (j < 0 || j >= same.length) return;
+  [same[i], same[j]] = [same[j], same[i]];
+  await act("route_order", { urls: KINDS.flatMap((k) => (k === kindOf(r) ? same : all.filter((x) => kindOf(x) === k).map((x) => x.url))) });
 }
 
 async function removeRoute(r: Route) {
@@ -55,10 +63,14 @@ async function removeRoute(r: Route) {
   if (yes.action === "ok") await act(r.type === "tunnel" ? "tunnel_remove" : "route_remove", { url: r.url });
 }
 
+const openDetail = (r: Route) => {
+  detailUrl.set(r.url);
+  panel.set("detail");
+};
+
 /** Route Row (148:390): icon, name and note, address (mono 12/16), status dot and word, then a switch or a chevron. */
 function RouteRow(props: { r: Route; compact?: boolean; last: boolean; onOpen?: () => void }) {
   const r = () => props.r;
-  const opens = () => !!props.onOpen;
   return (
     <ListRow
       testID={`route-${r().url}`}
@@ -86,63 +98,68 @@ function RouteRow(props: { r: Route; compact?: boolean; last: boolean; onOpen?: 
         <Dot tone={STATE_TONE[r().state]} size={7} />
         <Text class={`text-[13px] leading-[18px] ${r().state === "unreachable" ? "text-destructive" : "text-text-secondary"}`}>{t(`rstate.${r().state}`)}</Text>
       </View>
-      <If when={!props.compact && !opens()}>
+      <If when={!props.compact} else={<If when={props.onOpen}><Chevron /></If>}>
         <Toggle on={!r().off} label={routeTitle(r())} testID={`toggle-${r().url}`} onChange={(on) => void act("route_set", { url: r().url, off: !on })} />
-      </If>
-      <If when={opens()}>
-        <Chevron />
       </If>
     </ListRow>
   );
 }
 
-/**
- * The route rows in trying order. On the Routes page a Tailscale route opens its details (as
- * Figma's), the others carry a switch; right-click moves or removes a route. The Tailscale row
- * that isn't set up yet is a plain row with "设置…" — not a problem. `compact` (overview, first run)
- * leaves out switches, reasons and ordering.
- */
-export function RouteRows(props: { compact?: boolean; onOpen?: (r: Route) => void }) {
+/** The routes in trying order, kinds together, without switches or reasons (overview, first run); a row that says how to be reached from anywhere when none can. */
+export function RouteRows(props: { onOpen?: (r: Route) => void }) {
   const routes = () => state()?.routes ?? [];
-  const noTailscale = () => !tailscaleRoute();
-  const count = () => routes().length + (noTailscale() ? 1 : 0);
-  const opener = (r: Route) => (props.compact ? (props.onOpen ? () => props.onOpen!(r) : undefined) : r.label === "Tailscale" ? () => props.onOpen?.(r) : undefined);
+  const local = () => routes().every((r) => kindOf(r) === "lan");
   return (
     <>
       <Each of={routes()} key={(r) => r.url}>
-        {(r, i) => {
-          const row = <RouteRow r={r()} compact={props.compact} last={i() === count() - 1} onOpen={opener(r())} />;
-          return (
-            <If when={!props.compact} else={row}>
-              <View
-                onContextMenu={(e) =>
-                  void Menu.popup(
-                    [
-                      { label: t("routes.move_up"), disabled: i() === 0, onSelect: () => void move(r().url, -1) },
-                      { label: t("routes.move_down"), disabled: i() === routes().length - 1, onSelect: () => void move(r().url, 1) },
-                      (r().manual || r().type === "tunnel") && { type: "separator" as const },
-                      (r().manual || r().type === "tunnel") && { label: t("routes.remove"), onSelect: () => void removeRoute(r()) },
-                    ],
-                    e.pagePosition,
-                  )
-                }
-              >
-                {row}
-              </View>
-            </If>
-          );
-        }}
+        {(r, i) => <RouteRow r={r()} compact last={i() === routes().length - 1 && !local()} onOpen={props.onOpen ? () => props.onOpen!(r()) : undefined} />}
       </Each>
-      <If when={noTailscale()}>
-        <ListRow testID="tailscale-not-set-up" label="Tailscale" last icon={() => <View class="opacity-55"><Brand name="tailscale" size={28} /></View>}>
-          <Text class="text-[13px] leading-[18px] text-text-secondary">Tailscale</Text>
-          <Text class="line-clamp-1 flex-1 text-[11px] leading-[14px] text-text-tertiary">{t("ts.not_set_up")}</Text>
-          <If when={!props.compact}>
-            <Button label={t("ts.set_up")} onPress={() => panel.set("tailscale")} testID="tailscale-set-up" />
-          </If>
+      <If when={local()}>
+        <ListRow testID="routes-away" label={t("routes.away")} last icon={() => <Kubai name="globe" size={28} />}>
+          <Text class="line-clamp-1 flex-1 text-[13px] leading-[18px] text-text-secondary">{t("routes.away")}</Text>
         </ListRow>
       </If>
     </>
+  );
+}
+
+/** One kind's routes on the Routes page: a switch on each, right-click to move or remove; an empty kind offers to add one. */
+function KindGroup(props: { kind: Kind }) {
+  const routes = () => (state()?.routes ?? []).filter((r) => kindOf(r) === props.kind);
+  return (
+    <If when={props.kind !== "lan" || routes().length > 0}>
+      <GroupHeader title={t(`kind.${props.kind}`)} />
+      <Group testID={`routes-${props.kind}`}>
+        <Each of={routes()} key={(r) => r.url}>
+          {(r, i) => (
+            <View
+              onContextMenu={(e) =>
+                void Menu.popup(
+                  [
+                    { label: t("routes.details"), onSelect: () => openDetail(r()) },
+                    { type: "separator" as const },
+                    { label: t("routes.move_up"), disabled: i() === 0, onSelect: () => void move(r().url, -1) },
+                    { label: t("routes.move_down"), disabled: i() === routes().length - 1, onSelect: () => void move(r().url, 1) },
+                    (r().manual || r().type === "tunnel") && { type: "separator" as const },
+                    (r().manual || r().type === "tunnel") && { label: t("routes.remove"), onSelect: () => void removeRoute(r()) },
+                  ],
+                  e.pagePosition,
+                )
+              }
+            >
+              <RouteRow r={r()} last={i() === routes().length - 1} onOpen={() => openDetail(r())} />
+            </View>
+          )}
+        </Each>
+        <If when={routes().length === 0}>
+          <ListRow testID={`routes-${props.kind}-empty`} label={t(`kind.${props.kind}`)} last icon={() => <Kubai name={props.kind === "private" ? "shield" : "globe"} size={28} />}>
+            <Text class="line-clamp-1 flex-1 text-[13px] leading-[18px] text-text-secondary">{t("routes.none")}</Text>
+            <Button label={t(props.kind === "private" ? "routes.add_private" : "routes.add_public")} onPress={() => panel.set(props.kind as "private" | "public")} testID={`add-${props.kind}`} />
+          </ListRow>
+        </If>
+      </Group>
+      <Text class="px-1 pt-1 text-[11px] leading-[14px] text-text-secondary">{t(`kind.${props.kind}_help`)}</Text>
+    </If>
   );
 }
 
@@ -154,36 +171,23 @@ export function RoutesPage() {
         right={
           <Button
             label={t("routes.add")}
-            onPress={(at) => void Menu.popup((["private", "ponte", "tunnel", "public"] as const).map((k) => ({ label: t(`routes.add_${k}`), onSelect: () => panel.set(k) })), at)}
+            onPress={(at) => void Menu.popup((["private", "public"] as const).map((k) => ({ label: t(`routes.add_${k}`), onSelect: () => panel.set(k) })), at)}
             testID="add-route"
           />
         }
       />
-      <View class="flex-1 gap-1.5 px-6 pb-6 pt-2">
-        <Group testID="route-list">
-          <RouteRows
-            onOpen={(r) => {
-              detailUrl.set(r.url);
-              panel.set("detail");
-            }}
-          />
-        </Group>
-        <Text class="px-1 pt-1.5 text-[11px] leading-[14px] text-text-secondary">{t("routes.help")}</Text>
+      <View testID="route-list" class="flex-1 gap-1.5 px-6 pb-6 pt-0.5">
+        <Each of={KINDS}>{(k) => <KindGroup kind={k()} />}</Each>
+        <Text class="px-1 pt-3 text-[11px] leading-[14px] text-text-tertiary">{t("routes.help")}</Text>
       </View>
       <SheetWindow id="route-sheet" open={!!panel()} onClose={() => panel.set(null)} width={420}>
         {() => (
           <>
-            <If when={panel() === "tailscale"}>
-              <TailscaleSheet />
+            <If when={panel() === "private"}>
+              <PrivateSheet />
             </If>
-            <If when={panel() === "private" || panel() === "public"}>
-              <AddressSheet kind={panel() as "private" | "public"} />
-            </If>
-            <If when={panel() === "tunnel"}>
-              <TunnelSheet />
-            </If>
-            <If when={panel() === "ponte"}>
-              <PonteSheet />
+            <If when={panel() === "public"}>
+              <PublicSheet />
             </If>
             <If when={panel() === "detail"}>
               <RouteDetail />
@@ -215,88 +219,35 @@ function Field(props: { value: string; onChange: (v: string) => void; placeholde
 const Cancel = () => <Button label={t("common.cancel")} onPress={() => panel.set(null)} />;
 const Spacer = () => <View class="flex-1" />;
 
-/** "接入 Tailscale": already uses Tailscale or Surge (keeps checking, closes once found), or sign in inside Oarlo. */
-function TailscaleSheet() {
-  const choice = signal<"already" | "signin">("already");
-  const found = () => tailscaleRoute();
-  // The bridge sees Tailscale by this Mac's network interface on the tailnet. An app that runs
-  // Tailscale inside itself gives the system no such interface: after a while, say so and point
-  // to entering the address by hand rather than checking forever.
-  const gaveUp = signal(false);
-  const wait = setTimeout(() => gaveUp.set(true), 10000);
-  cleanup(() => clearTimeout(wait));
-  effect(() => {
-    if (!found() || choice() !== "already") return;
-    const timer = setTimeout(() => panel.set(null), 1200);
-    cleanup(() => clearTimeout(timer));
-  });
-  const signIn = () =>
-    // Not built yet: an embedded Tailscale node for Oarlo (see the PR's open items).
-    void AlertDialog.show({ title: t("ts.signin"), description: t("ts.signin_unavailable"), actions: [{ id: "ok", label: t("common.ok"), role: "cancel" }] });
-  return (
-    <Sheet
-      testID="tailscale-panel"
-      title={t("ts.title")}
-      intro={t("ts.intro")}
-      footer={
-        <>
-          <Button label={t("ts.manual")} kind={gaveUp() && !found() ? "prominent" : "bordered"} onPress={() => panel.set("private")} />
-          <Spacer />
-          <Cancel />
-          <If when={choice() === "signin"} else={<Button label={t("common.done")} kind="prominent" disabled={!found()} onPress={() => panel.set(null)} />}>
-            <Button label={t("ts.signin_button")} kind="prominent" onPress={signIn} testID="ts-signin-button" />
-          </If>
-        </>
-      }
-    >
-      <ChoiceCard
-        testID="ts-already"
-        on={choice() === "already"}
-        onPress={() => choice.set("already")}
-        icon={(h) => <HostIcon kind="mac" size={28} hover={h} />}
-        title={t("ts.already")}
-        detail={t("ts.already_detail")}
-        status={
-          choice() === "already" ? (
-            <>
-              <If when={found()} else={<If when={!gaveUp()}><Spinner /></If>}>
-                <CheckMark />
-              </If>
-              <Text class="flex-1 text-[11px] text-text-secondary">
-                {found() ? t("ts.found", { address: routeAddress(found()!.url) }) : gaveUp() ? t("ts.not_seen") : t("ts.checking")}
-              </Text>
-            </>
-          ) : undefined
-        }
-      />
-      <ChoiceCard
-        testID="ts-signin"
-        on={choice() === "signin"}
-        onPress={() => choice.set("signin")}
-        icon={() => <Brand name="tailscale" size={28} />}
-        title={t("ts.signin")}
-        detail={t("ts.signin_detail")}
-      />
-    </Sheet>
-  );
-}
+type Network = "Tailscale" | "ZeroTier" | "WireGuard" | "Surge Ponte" | "other";
+const NETWORKS: Network[] = ["Tailscale", "ZeroTier", "WireGuard", "Surge Ponte", "other"];
+const HELP = { Tailscale: "private.help_tailscale", ZeroTier: "private.help_zerotier", WireGuard: "private.help_wireguard", "Surge Ponte": "private.help_surge_ponte", other: "private.help_other" } as const;
+const PLACEHOLDER: Record<Network, string> = { Tailscale: "my-mac / 100.64.0.1", ZeroTier: "10.147.17.3", WireGuard: "10.0.0.2", "Surge Ponte": "MyMac", other: "10.0.0.5" };
 
-/** A private-network address (ws:// is fine there) or a public address (wss:// only). */
-function AddressSheet(props: { kind: "private" | "public" }) {
+/**
+ * Adding a private network: which network, and this Mac's name or address on it. One that the system
+ * joins (its client makes an interface) shows up by itself; this is for one that doesn't, such as an
+ * app that runs the network inside itself, or Surge Ponte (`<name>.sgponte`).
+ */
+function PrivateSheet() {
+  const net = signal<Network>(privateNet());
   const address = signal("");
   const error = signal<string | null>(null);
   const tested = signal<boolean | null>(null);
   const busy = signal(false);
   const port = () => state()?.status?.port ?? 7600;
+  const ponte = () => net() === "Surge Ponte";
   const url = () => {
-    let a = address().trim().replace(/\/+$/, "");
-    if (/^https:\/\//i.test(a)) a = "wss://" + a.slice(8);
-    else if (/^http:\/\//i.test(a)) a = "ws://" + a.slice(7);
-    else if (!/^wss?:\/\//i.test(a)) a = (props.kind === "public" ? "wss://" : "ws://") + a;
-    if (props.kind === "private" && !/:\d+$/.test(a.replace(/^\w+:\/\//, "").split("/")[0])) a += `:${port()}`;
-    return a;
+    let a = address().trim().replace(/\/+$/, "").replace(/^(wss?|https?):\/\//i, "");
+    if (ponte()) a = `${a.replace(/\.sgponte$/i, "").toLowerCase()}.sgponte`;
+    if (!/:\d+$/.test(a)) a += `:${port()}`;
+    return `ws://${a}`;
   };
-  const insecure = () => props.kind === "public" && /^(ws|http):\/\//i.test(address().trim());
+  const valid = () => (ponte() ? /^[a-z0-9_-]+(\.sgponte)?$/i.test(address().trim()) : /^[\w.-]+(:\d+)?$/.test(address().trim().replace(/^(wss?|https?):\/\//i, "")));
+  const reset = () => {
+    tested.set(null);
+    error.set(null);
+  };
   const test = async () => {
     busy.set(true);
     try {
@@ -307,125 +258,69 @@ function AddressSheet(props: { kind: "private" | "public" }) {
     busy.set(false);
   };
   const add = async () => {
-    if (insecure()) return error.set(t("public.insecure"));
-    const e = await act("route_add", { url: url(), public: props.kind === "public" });
-    if (e) return error.set(e.includes("wss") ? t("public.insecure") : e);
+    const e = await act("route_add", { url: url(), kind: "private", network: net() === "other" ? undefined : net() });
+    if (e) return error.set(e);
     panel.set(null);
   };
   return (
     <Sheet
-      testID={`${props.kind}-panel`}
-      title={props.kind === "public" ? t("public.title") : t("private.title")}
-      intro={props.kind === "public" ? t("public.help", { port: port() }) : t("private.help")}
+      testID="private-panel"
+      title={t("private.title")}
+      intro={t("private.intro")}
       footer={
         <>
-          <Button label={t("common.test")} loading={busy()} disabled={!address().trim() || insecure()} onPress={() => void test()} testID="route-test" />
+          <Button label={t("common.test")} loading={busy()} disabled={!valid()} onPress={() => void test()} testID="route-test" />
           <Spacer />
           <Cancel />
-          <Button label={t("common.add")} kind="prominent" disabled={!address().trim() || insecure()} onPress={() => void add()} testID="route-add" />
+          <Button label={t("common.add")} kind="prominent" disabled={!valid()} onPress={() => void add()} testID="route-add" />
         </>
       }
     >
       <Group>
-        <FormRow label={t("add.type")} right={<Text class="text-[13px] leading-[18px] text-text-secondary">{routeTypeText(props.kind)}</Text>} />
         <FormRow
-          label={t("add.address")}
+          label={t("private.network")}
+          right={
+            <Popup
+              label={t("private.network")}
+              testID="private-network"
+              value={net()}
+              width={150}
+              items={NETWORKS.map((n) => ({ value: n, title: n === "other" ? t("private.other") : n }))}
+              onChange={(v) => {
+                net.set(v as Network);
+                reset();
+              }}
+            />
+          }
+        />
+        <FormRow
+          label={ponte() ? t("private.ponte_name") : t("private.address")}
           right={
             <Field
               testID="route-address"
               value={address()}
               onChange={(v) => {
                 address.set(v);
-                tested.set(null);
-                error.set(null);
+                reset();
               }}
-              placeholder={props.kind === "public" ? "https://oarlo.example.com" : "10.147.17.3"}
+              placeholder={PLACEHOLDER[net()]}
+              width={190}
             />
           }
           last
         />
       </Group>
-      <If when={error() || insecure()}>
-        <Text class="-mt-1.5 text-[11px] text-destructive">{error() ?? t("public.insecure")}</Text>
-      </If>
-      <If when={tested() !== null}>
-        <Text class={`-mt-1.5 text-[11px] ${tested() ? "text-success" : "text-destructive"}`}>{tested() ? t("test.ok") : t("test.fail")}</Text>
-      </If>
-    </Sheet>
-  );
-}
-
-/**
- * Surge Ponte: the user's devices that run Surge under the same iCloud account reach this Mac at
- * `<ponte name>.sgponte`, from any network, end to end encrypted. Oarlo only needs the name the user
- * gave this Mac in Surge's Ponte settings; it reads nothing of Surge's.
- */
-function PonteSheet() {
-  const name = signal("");
-  const error = signal<string | null>(null);
-  const tested = signal<boolean | null>(null);
-  const busy = signal(false);
-  const clean = () => name().trim().replace(/\.sgponte$/i, "").toLowerCase();
-  const valid = () => /^[a-z0-9_-]+$/.test(clean());
-  const url = () => `ws://${clean()}.sgponte:${state()?.status?.port ?? 7600}`;
-  const test = async () => {
-    busy.set(true);
-    try {
-      tested.set((await request("route_test", { url: url() })).ok);
-    } catch {
-      tested.set(false);
-    }
-    busy.set(false);
-  };
-  const add = async () => {
-    const e = await act("route_add", { url: url(), public: false });
-    if (e) return error.set(e);
-    panel.set(null);
-  };
-  return (
-    <Sheet
-      testID="ponte-panel"
-      title={t("ponte.title")}
-      intro={t("ponte.intro")}
-      footer={
-        <>
-          <Button label={t("common.test")} loading={busy()} disabled={!valid()} onPress={() => void test()} testID="ponte-test" />
-          <Spacer />
-          <Cancel />
-          <Button label={t("common.add")} kind="prominent" disabled={!valid()} onPress={() => void add()} testID="ponte-add" />
-        </>
-      }
-    >
-      <Group>
-        <FormRow
-          label={t("ponte.name")}
-          description={t("ponte.name_help")}
-          right={
-            <Field
-              testID="ponte-name"
-              value={name()}
-              onChange={(v) => {
-                name.set(v);
-                tested.set(null);
-                error.set(null);
-              }}
-              placeholder="MyMac"
-              width={160}
-            />
-          }
-          last
-        />
-      </Group>
+      <Text class="-mt-1.5 text-[11px] leading-[14px] text-text-secondary">{t(HELP[net()])}</Text>
       <If when={valid()}>
-        <Text class="-mt-1.5 text-[11px] text-text-secondary">
+        <Text class="-mt-2 text-[11px] leading-[14px] text-text-secondary">
           {t("tunnel.address_label")} <Text style={MONO}>{routeAddress(url())}</Text>
         </Text>
       </If>
       <If when={tested() !== null}>
-        <Text class={`-mt-1.5 text-[11px] ${tested() ? "text-success" : "text-text-secondary"}`}>{tested() ? t("test.ok") : t("ponte.test_fail")}</Text>
+        <Text class={`-mt-2 text-[11px] ${tested() ? "text-success" : "text-text-secondary"}`}>{tested() ? t("test.ok") : t("private.test_fail")}</Text>
       </If>
       <If when={error()}>
-        <Text class="-mt-1.5 text-[11px] text-destructive">{error()}</Text>
+        <Text class="-mt-2 text-[11px] text-destructive">{error()}</Text>
       </If>
     </Sheet>
   );
@@ -436,10 +331,11 @@ const TOKEN_LINK =
   "https://dash.cloudflare.com/profile/api-tokens?permissionGroupKeys=%5B%7B%22key%22%3A%22argotunnel%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22dns%22%2C%22type%22%3A%22edit%22%7D%2C%7B%22key%22%3A%22zone%22%2C%22type%22%3A%22read%22%7D%5D&accountId=%2A&zoneId=all&name=Oarlo";
 
 /**
- * Adding a tunnel (196:14570…196:16761): with a Cloudflare account (an API token from a link with the
- * permissions filled in, then a domain and subdomain, then the steps), or one you already have.
+ * Adding a public address: a Cloudflare tunnel Oarlo makes (an API token from a link with the
+ * permissions filled in, then a domain and subdomain, then the steps; 196:14570…196:16761), or an
+ * address the user has (a tunnel they run, with its token or not, or their own server).
  */
-function TunnelSheet() {
+function PublicSheet() {
   const way = signal<"cloudflare" | "have">("cloudflare");
   const stage = signal<"choose" | "token" | "address" | "creating" | "nodomain" | "done">("choose");
   const apiToken = signal("");
@@ -497,7 +393,11 @@ function TunnelSheet() {
   };
   const addExisting = async () => {
     busy.set(true);
-    const e = await act("tunnel_add", { url: haveUrl(), token: runToken().trim() || undefined });
+    const url = haveUrl().trim();
+    // With a token Oarlo runs the tunnel; without one the address is the user's to keep up.
+    const e = runToken().trim()
+      ? await act("tunnel_add", { url, token: runToken().trim() })
+      : await act("route_add", { url: url.replace(/^https:\/\//i, "wss://").replace(/^(?!wss?:\/\/)/, "wss://"), kind: "public" });
     busy.set(false);
     if (e) return error.set(e.includes("encrypted") ? t("public.insecure") : e);
     panel.set(null);
@@ -518,11 +418,11 @@ function TunnelSheet() {
     </View>
   );
   return (
-    <View testID="tunnel-panel">
+    <View testID="public-panel">
       <If when={stage() === "choose"}>
         <Sheet
-          title={t("tunnel.title")}
-          intro={t("tunnel.intro")}
+          title={t("public.title")}
+          intro={t("public.intro")}
           footer={
             <>
               <If when={way() === "have"}>
@@ -639,7 +539,14 @@ function TunnelSheet() {
               <Button label={t("tunnel.add_domain")} onPress={() => void openUrl("https://dash.cloudflare.com/?to=/:account/add-site")} />
               <Spacer />
               <Cancel />
-              <Button label={t("tunnel.use_tailscale")} kind="prominent" onPress={() => panel.set("tailscale")} />
+              <Button
+                label={t("tunnel.use_private")}
+                kind="prominent"
+                onPress={() => {
+                  privateNet.set("Tailscale");
+                  panel.set("private");
+                }}
+              />
             </>
           }
         >
@@ -684,9 +591,12 @@ function RouteDetail() {
         >
           <Group>
             <FormRow label={t("ts.address")} right={<Text class="text-[12px] leading-4 text-text-secondary" style={MONO}>{routeAddress(route().url)}</Text>} />
-            <FormRow label={t("add.type")} right={<Text class="text-[13px] leading-[18px] text-text-secondary">{note(route()) ?? routeTypeText(route().type)}</Text>} />
-            <If when={route().label === "Tailscale"}>
-              <FormRow label={t("ts.method")} right={<Text class="text-[13px] leading-[18px] text-text-secondary">{route().source ?? t("routes.via_this_mac")}</Text>} />
+            <FormRow label={t("add.type")} right={<Text class="text-[13px] leading-[18px] text-text-secondary">{t(`kind.${kindOf(route())}`)}</Text>} />
+            <If when={route().type === "private"}>
+              <FormRow label={t("private.network")} right={<Text class="text-[13px] leading-[18px] text-text-secondary">{route().label ?? t("private.other")}</Text>} />
+            </If>
+            <If when={route().source}>
+              <FormRow label={t("ts.method")} right={<Text class="text-[13px] leading-[18px] text-text-secondary">{t("routes.via", { app: route().source! })}</Text>} />
             </If>
             <FormRow
               label={t("ts.status")}

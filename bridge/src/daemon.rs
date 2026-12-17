@@ -651,7 +651,10 @@ fn local(st: &Shared, req: &Value) -> Value {
         Some("route_add") => match host::add_route(
             &home,
             req["url"].as_str().unwrap_or(""),
-            req["public"] == true,
+            req["kind"]
+                .as_str()
+                .or((req["public"] == true).then_some("public")),
+            req["network"].as_str(),
         ) {
             Ok(r) => {
                 host_changed(st);

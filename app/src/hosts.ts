@@ -121,14 +121,22 @@ export function moveHost(id: string, by: number) {
   void save();
 }
 
+/** A route's kind, by what the phone needs to reach the host: the same network, the same network tool, or nothing. */
+export type RouteKind = "lan" | "private" | "public";
+export const ROUTE_KINDS: RouteKind[] = ["lan", "private", "public"];
+export const routeKind = (r: Pick<Route, "type">): RouteKind => (r.type === "lan" ? "lan" : r.type === "private" ? "private" : "public");
+
+/** Moves a route past its neighbor of the same kind: kinds are tried in a fixed order (usable). */
 export function moveRoute(id: string, url: string, by: number) {
   updateHost(id, (h) => {
-    const r = [...h.routes];
-    const i = r.findIndex((x) => x.url === url);
+    const r = h.routes.find((x) => x.url === url);
+    if (!r) return h;
+    const same = h.routes.filter((x) => routeKind(x) === routeKind(r));
+    const i = same.indexOf(r);
     const j = i + by;
-    if (i < 0 || j < 0 || j >= r.length) return h;
-    [r[i], r[j]] = [r[j], r[i]];
-    return { ...h, routes: r };
+    if (j < 0 || j >= same.length) return h;
+    [same[i], same[j]] = [same[j], same[i]];
+    return { ...h, routes: ROUTE_KINDS.flatMap((k) => (k === routeKind(r) ? same : h.routes.filter((x) => routeKind(x) === k))) };
   });
 }
 
@@ -185,7 +193,8 @@ function stopHost(id: string) {
   c.replies.clear();
 }
 
-const usable = (h: Host) => h.routes.filter((r) => !r.off);
+/** The routes to try, nearest kind first (the local network, private networks, public addresses), in the user's order within a kind. */
+const usable = (h: Host) => ROUTE_KINDS.flatMap((k) => h.routes.filter((r) => !r.off && routeKind(r) === k));
 
 /** Tries each route in turn, keeping the first that authenticates; retries later if none does. */
 export async function connectHost(id: string) {

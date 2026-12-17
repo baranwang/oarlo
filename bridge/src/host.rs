@@ -294,11 +294,21 @@ pub fn route_list(home: &Path, bound: &[SocketAddr]) -> Vec<Value> {
     };
     let (order, off) = (urls("order"), urls("off"));
     // Routes named in `order` first, in that order; new ones after, as found.
+    // By kind (the local network, then private networks, then public addresses: a device tries
+    // the nearest first), then as `order` names them within a kind; new ones after, as found.
     out.sort_by_key(|r| {
-        order
-            .iter()
-            .position(|u| r["url"] == u.as_str())
-            .unwrap_or(usize::MAX)
+        let rank = match r["type"].as_str() {
+            Some("lan") => 0,
+            Some("private") => 1,
+            _ => 2,
+        };
+        (
+            rank,
+            order
+                .iter()
+                .position(|u| r["url"] == u.as_str())
+                .unwrap_or(usize::MAX),
+        )
     });
     for r in &mut out {
         r["off"] = off.iter().any(|u| r["url"] == u.as_str()).into();
@@ -378,12 +388,44 @@ pub fn check_manual_route(url: &str) -> Result<&'static str, String> {
     })
 }
 
-pub fn add_route(home: &Path, url: &str, public: bool) -> Result<Value, String> {
-    let guessed = check_manual_route(url)?;
-    let kind = if public && guessed != "private" {
-        "public"
+/// The networks a private route can be on, as the desktop's "Add private network" lists them.
+pub const PRIVATE_NETWORKS: &[&str] = &["Tailscale", "ZeroTier", "WireGuard", "Surge Ponte"];
+
+/// Adds a route by hand. `kind` is the user's choice, "private" or "public" (else guessed from the
+/// address); a private route may be any ws:// or wss:// address (the network encrypts it), and
+/// `network` names its network (one of `PRIVATE_NETWORKS`; guessed from the address when absent).
+pub fn add_route(
+    home: &Path,
+    url: &str,
+    kind: Option<&str>,
+    network: Option<&str>,
+) -> Result<Value, String> {
+    let host = url
+        .split_once("://")
+        .map_or("", |(_, r)| r.split(['/', ':']).next().unwrap_or(""));
+    let kind = match kind {
+        Some("private") => {
+            if !(url.starts_with("ws://") || url.starts_with("wss://")) || host.is_empty() {
+                return Err("a route is a ws:// or wss:// address".into());
+            }
+            "private"
+        }
+        Some("public") => match check_manual_route(url)? {
+            "private" => {
+                return Err("this is a private network address: add it as a private network".into());
+            }
+            k => k,
+        },
+        _ => check_manual_route(url)?,
+    };
+    let label = if kind != "private" {
+        None
+    } else if let Some(n) = network.filter(|n| PRIVATE_NETWORKS.contains(n)) {
+        Some(n)
+    } else if is_ponte(host) {
+        Some("Surge Ponte")
     } else {
-        guessed
+        url.contains("://100.").then_some("Tailscale")
     };
     let path = home.join("routes.json");
     let mut list = match read_json(&path) {
@@ -391,16 +433,6 @@ pub fn add_route(home: &Path, url: &str, public: bool) -> Result<Value, String> 
         _ => vec![],
     };
     list.retain(|r| r["url"] != url);
-    let host = url
-        .split_once("://")
-        .map_or("", |(_, r)| r.split(['/', ':']).next().unwrap_or(""));
-    let label = if kind != "private" {
-        None
-    } else if is_ponte(host) {
-        Some("Surge Ponte")
-    } else {
-        url.contains("://100.").then_some("Tailscale")
-    };
     let route = json!({"type": kind, "url": url, "label": label});
     list.push(route.clone());
     write_private(&path, &Value::Array(list).to_string()).map_err(|e| e.to_string())?;
@@ -629,7 +661,7 @@ mod tests {
             "public"
         );
         let dir = tempfile::tempdir().unwrap();
-        add_route(dir.path(), "wss://oarlo.example.com", false).unwrap();
+        add_route(dir.path(), "wss://oarlo.example.com", None, None).unwrap();
         assert!(
             routes(dir.path(), &[])
                 .iter()
@@ -645,7 +677,7 @@ mod tests {
         );
         assert!(check_manual_route("ws://.sgponte:7600").is_err());
         assert_eq!(
-            add_route(dir.path(), "ws://my-mac.sgponte:7600", false).unwrap()["label"],
+            add_route(dir.path(), "ws://my-mac.sgponte:7600", None, None).unwrap()["label"],
             "Surge Ponte"
         );
         remove_route(dir.path(), "ws://my-mac.sgponte:7600").unwrap();
@@ -654,6 +686,38 @@ mod tests {
         assert_eq!(route_list(dir.path(), &[])[0]["off"], true);
         remove_route(dir.path(), "wss://oarlo.example.com").unwrap();
         assert!(remove_route(dir.path(), "wss://oarlo.example.com").is_err());
+    }
+
+    #[test]
+    fn routes_by_kind() {
+        let dir = tempfile::tempdir().unwrap();
+        // A private network's name is any address there; the user's network names it.
+        let r = add_route(
+            dir.path(),
+            "ws://my-mac:7600",
+            Some("private"),
+            Some("ZeroTier"),
+        )
+        .unwrap();
+        assert_eq!(
+            (r["type"].as_str(), r["label"].as_str()),
+            (Some("private"), Some("ZeroTier"))
+        );
+        assert!(add_route(dir.path(), "ws://oarlo.example.com", Some("public"), None).is_err());
+        assert!(add_route(dir.path(), "wss://10.0.0.2:7600", Some("public"), None).is_err());
+        add_route(dir.path(), "wss://oarlo.example.com", Some("public"), None).unwrap();
+        // Listed by kind: private before public, whatever order they were added in.
+        set_setting(
+            dir.path(),
+            "order",
+            json!(["wss://oarlo.example.com", "ws://my-mac:7600"]),
+        )
+        .unwrap();
+        let kinds: Vec<_> = route_list(dir.path(), &[])
+            .iter()
+            .map(|r| r["type"].as_str().unwrap().to_string())
+            .collect();
+        assert_eq!(kinds, ["private", "tunnel"]);
     }
 
     #[test]
