@@ -6,12 +6,11 @@
 use crate::{
     claude::{self, Answer},
     daemon::{Agent, Pending, Reply, Session, Shared, now},
-    ws,
+    ipc, ws,
 };
 use serde_json::{Map, Value, json};
 use std::{
     collections::HashMap,
-    os::unix::net::UnixStream,
     path::Path,
     sync::{
         Arc, Mutex,
@@ -108,7 +107,7 @@ impl Conn {
 pub fn run(st: &Shared, sock: &Path) {
     loop {
         // Without Codex's daemon there is nothing to connect to; try again later.
-        if let Ok(stream) = UnixStream::connect(sock) {
+        if let Ok(stream) = ipc::connect(sock) {
             {
                 if let Err(e) = session(st, stream) {
                     eprintln!("oarlo: Codex connection ended: {e}");
@@ -130,7 +129,7 @@ pub fn run(st: &Shared, sock: &Path) {
     }
 }
 
-fn session(st: &Shared, stream: UnixStream) -> Result<(), String> {
+fn session(st: &Shared, stream: ipc::Stream) -> Result<(), String> {
     let req = "ws://localhost/rpc"
         .into_client_request()
         .map_err(|e| e.to_string())?;

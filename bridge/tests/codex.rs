@@ -2,7 +2,6 @@
 use oarlo::{daemon, ipc};
 use serde_json::{Value, json};
 use std::{
-    os::unix::net::{UnixListener, UnixStream},
     path::{Path, PathBuf},
     sync::mpsc,
     thread,
@@ -10,12 +9,12 @@ use std::{
 };
 use tungstenite::Message;
 
-fn send(ws: &mut tungstenite::WebSocket<UnixStream>, v: Value) {
+fn send(ws: &mut tungstenite::WebSocket<ipc::Stream>, v: Value) {
     ws.send(Message::text(v.to_string())).unwrap();
 }
 
 /// Plays the app-server for one connection; reports what the bridge sent back.
-fn fake_codex(listener: UnixListener, seen: mpsc::Sender<Value>) {
+fn fake_codex(listener: ipc::Listener, seen: mpsc::Sender<Value>) {
     let (stream, _) = listener.accept().unwrap();
     let mut ws = tungstenite::accept(stream).unwrap();
     let thread =
@@ -103,7 +102,7 @@ fn req(sock: &Path, v: Value) -> Value {
 
 fn start(dir: &Path) -> (PathBuf, mpsc::Receiver<Value>) {
     let csock = dir.join("codex.sock");
-    let listener = UnixListener::bind(&csock).unwrap();
+    let listener = ipc::Listener::bind(&csock).unwrap();
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || fake_codex(listener, tx));
     let sock = dir.join("bridge.sock");
@@ -129,7 +128,7 @@ fn codex_threads_messages_and_approvals() {
 
     // The loaded thread shows up, subscribed.
     let s = wait_for("the thread", || {
-        let s = UnixStream::connect(&sock)
+        let s = ipc::connect(&sock)
             .ok()
             .map(|_| req(&sock, json!({"op": "sessions"})))?;
         s["sessions"]

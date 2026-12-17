@@ -3,7 +3,6 @@ use serde_json::{Value, json};
 use std::{
     fs,
     io::{BufRead, BufReader, Lines, Write},
-    os::unix::net::{UnixListener, UnixStream},
     path::{Path, PathBuf},
     thread::{self, JoinHandle},
     time::Duration,
@@ -16,7 +15,7 @@ fn start_at(dir: &Path) -> PathBuf {
     let s = sock.clone();
     thread::spawn(move || daemon::serve(&s, daemon::Options::default()).unwrap());
     for _ in 0..200 {
-        if UnixStream::connect(&sock).is_ok() {
+        if ipc::connect(&sock).is_ok() {
             break;
         }
         thread::sleep(Duration::from_millis(10));
@@ -43,13 +42,13 @@ fn event(name: &str, extra: Value) -> Value {
 }
 
 fn fire(sock: &Path, name: &str, extra: Value) {
-    hook::forward(sock, &event(name, extra), None).unwrap();
+    hook::forward(sock, &event(name, extra), None, None).unwrap();
 }
 
 /// A hook process waiting on a PermissionRequest, as Claude Code would run it.
 fn blocked_hook(sock: &Path, extra: Value) -> JoinHandle<Option<Value>> {
     let (sock, ev) = (sock.to_path_buf(), event("PermissionRequest", extra));
-    thread::spawn(move || hook::forward(&sock, &ev, None).unwrap())
+    thread::spawn(move || hook::forward(&sock, &ev, None, None).unwrap())
 }
 
 fn wait_pending(sock: &Path, n: usize) -> Vec<Value> {
@@ -77,11 +76,11 @@ fn bash(cmd: &str) -> Value {
     json!({"tool_name": "Bash", "tool_input": {"command": cmd}})
 }
 
-struct Sub(Lines<BufReader<UnixStream>>);
+struct Sub(Lines<BufReader<ipc::Stream>>);
 
 impl Sub {
     fn new(sock: &Path) -> Sub {
-        let mut c = UnixStream::connect(sock).unwrap();
+        let mut c = ipc::connect(sock).unwrap();
         c.set_read_timeout(Some(Duration::from_secs(5))).unwrap();
         writeln!(c, "{}", json!({"op": "subscribe"})).unwrap();
         Sub(BufReader::new(c).lines())
@@ -223,7 +222,7 @@ fn desktop_answering_first_releases_the_hook() {
 fn a_hook_killed_by_its_timeout_is_cleaned_up() {
     let (_dir, sock) = start();
     let mut sub = Sub::new(&sock);
-    let mut c = UnixStream::connect(&sock).unwrap();
+    let mut c = ipc::connect(&sock).unwrap();
     writeln!(
         c,
         "{}",
@@ -302,15 +301,38 @@ fn send_and_stop_go_through_the_plugin_when_it_is_live() {
     assert!(names.iter().all(|p| p.extension().unwrap() == "json"));
 }
 
+/// Claude on Windows closes an inbox connection whose first line is not its token.
 #[test]
-fn send_falls_back_to_the_inbox_socket() {
+fn send_to_the_inbox_socket_authenticates_first() {
     let (dir, sock) = start();
     let inbox = dir.path().join("inbox.sock");
-    let listener = UnixListener::bind(&inbox).unwrap();
+    let listener = ipc::Listener::bind(&inbox).unwrap();
     hook::forward(
         &sock,
         &event("SessionStart", json!({})),
         Some(inbox.to_str().unwrap()),
+        Some("t0k"),
+    )
+    .unwrap();
+    req(&sock, json!({"op": "send", "session": "abc", "text": "hi"}));
+    let lines: Vec<Value> = BufReader::new(listener.accept().unwrap().0)
+        .lines()
+        .map(|l| serde_json::from_str(&l.unwrap()).unwrap())
+        .collect();
+    assert_eq!(lines[0], json!({"type": "auth", "token": "t0k"}));
+    assert_eq!(lines[1]["message"]["content"], "hi");
+}
+
+#[test]
+fn send_falls_back_to_the_inbox_socket() {
+    let (dir, sock) = start();
+    let inbox = dir.path().join("inbox.sock");
+    let listener = ipc::Listener::bind(&inbox).unwrap();
+    hook::forward(
+        &sock,
+        &event("SessionStart", json!({})),
+        Some(inbox.to_str().unwrap()),
+        None,
     )
     .unwrap();
     assert_eq!(
@@ -369,7 +391,7 @@ fn new_transcript_lines_stream_as_messages_and_history_reads_the_past() {
 fn sessions_survive_a_restart_and_dead_ones_are_dropped() {
     let dir = tempfile::tempdir().unwrap();
     let inbox = dir.path().join("inbox.sock");
-    let listener = UnixListener::bind(&inbox).unwrap();
+    let listener = ipc::Listener::bind(&inbox).unwrap();
     let first = dir.path().join("one");
     fs::create_dir(&first).unwrap();
     let sock = start_at(&first);
@@ -377,6 +399,7 @@ fn sessions_survive_a_restart_and_dead_ones_are_dropped() {
         &sock,
         &event("SessionStart", json!({})),
         Some(inbox.to_str().unwrap()),
+        None,
     )
     .unwrap();
 

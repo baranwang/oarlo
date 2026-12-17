@@ -8,8 +8,15 @@ use std::{
 
 /// Sends a hook event to the daemon. For a PermissionRequest this blocks until the
 /// phone answers (or the desktop does first); the result is the hook output to print.
-pub fn forward(sock: &Path, event: &Value, inbox: Option<&str>) -> io::Result<Option<Value>> {
-    let reply = ipc::request(sock, &json!({"op": "hook", "inbox": inbox, "event": event}))?;
+/// `inbox` and `token`: the session's messaging socket and the token it asks for.
+pub fn forward(
+    sock: &Path,
+    event: &Value,
+    inbox: Option<&str>,
+    token: Option<&str>,
+) -> io::Result<Option<Value>> {
+    let req = json!({"op": "hook", "inbox": inbox, "inbox_token": token, "event": event});
+    let reply = ipc::request(sock, &req)?;
     Ok(reply.get("output").cloned())
 }
 
@@ -24,7 +31,13 @@ pub fn run() {
         return;
     };
     let inbox = std::env::var("CLAUDE_CODE_MESSAGING_SOCKET").ok();
-    if let Ok(Some(out)) = forward(&ipc::socket_path(), &event, inbox.as_deref()) {
+    let token = std::env::var("CLAUDE_CODE_MESSAGING_TOKEN").ok();
+    if let Ok(Some(out)) = forward(
+        &ipc::socket_path(),
+        &event,
+        inbox.as_deref(),
+        token.as_deref(),
+    ) {
         println!("{out}");
     }
 }

@@ -4,7 +4,6 @@ use oarlo::{daemon, hook, host, ipc};
 use serde_json::{Value, json};
 use std::{
     net::{TcpListener, TcpStream},
-    os::unix::net::UnixStream,
     path::Path,
     thread,
     time::Duration,
@@ -93,13 +92,13 @@ fn device_server() {
     });
     let url = format!("ws://127.0.0.1:{port}");
     for _ in 0..200 {
-        if UnixStream::connect(&sock).is_ok() && TcpStream::connect(("127.0.0.1", port)).is_ok() {
+        if ipc::connect(&sock).is_ok() && TcpStream::connect(("127.0.0.1", port)).is_ok() {
             break;
         }
         thread::sleep(Duration::from_millis(10));
     }
     let ev = json!({"session_id": "s1", "hook_event_name": "SessionStart", "cwd": "/p/app", "transcript_path": "/nope"});
-    hook::forward(&sock, &ev, None).unwrap();
+    hook::forward(&sock, &ev, None, None).unwrap();
 
     // The pairing code and its link, from the control socket.
     let p = local(&sock, json!({"op": "pair_code"}));
@@ -173,7 +172,7 @@ fn device_server() {
         "devices cannot revoke"
     );
     let prompt = json!({"session_id": "s1", "hook_event_name": "UserPromptSubmit", "prompt": "hi"});
-    hook::forward(&sock, &prompt, None).unwrap();
+    hook::forward(&sock, &prompt, None, None).unwrap();
     let ev = until(&mut ws, |v| {
         v["type"] == "session" && v["session"]["status"] == "working"
     });
@@ -184,7 +183,7 @@ fn device_server() {
     let waiting = thread::spawn(move || {
         let ev = json!({"session_id": "s1", "hook_event_name": "PermissionRequest", "tool_name": "Bash",
                         "tool_input": {"command": "npm test"}, "cwd": "/p/app", "transcript_path": "/nope"});
-        hook::forward(&s2, &ev, None)
+        hook::forward(&s2, &ev, None, None)
     });
     let pending = until(&mut ws, |v| v["type"] == "pending");
     let id = pending["request"]["id"].clone();

@@ -5,7 +5,6 @@ use serde_json::{Value, json};
 use std::{
     fs,
     io::{BufRead, BufReader, Write},
-    os::unix::fs::OpenOptionsExt,
     path::Path,
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -29,10 +28,9 @@ pub fn log(
 ) {
     let line = json!({"ts": now(), "device": device, "device_name": device_name, "action": action,
                       "session": session, "detail": detail});
-    let f = fs::OpenOptions::new()
+    let f = crate::ipc::private_file()
         .create(true)
         .append(true)
-        .mode(0o600)
         .open(home.join("activity.jsonl"));
     if let Ok(mut f) = f {
         let _ = writeln!(f, "{line}");
