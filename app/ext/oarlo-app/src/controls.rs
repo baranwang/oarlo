@@ -1,5 +1,5 @@
 //! `oarlo.button`: UIKit's button in the app's kinds, on iOS 26's glass (`kind`: `primary`, prominent
-//! glass in the label color; `bordered`, glass; `plain`; `danger`, glass in red), `size` `large` or
+//! glass in `tint` with `tint_text` on it, the app's brand; `bordered`, glass; `plain`; `danger`, glass in red), `size` `large` or
 //! `small`, `disabled`, `loading` (the system's activity indicator). Before iOS 26: filled and gray.
 //! It reports its own size and emits `press`.
 use std::rc::Rc;
@@ -39,6 +39,16 @@ struct Button {
     kind: String,
     large: bool,
     loading: bool,
+    tint: Option<Retained<UIColor>>,
+    tint_text: Option<Retained<UIColor>>,
+}
+
+/// `#rrggbb` or `#rrggbbaa`, as the app's tokens give colors.
+fn color(hex: &str) -> Option<Retained<UIColor>> {
+    let h = hex.strip_prefix('#')?;
+    let v = |i: usize| u8::from_str_radix(h.get(i..i + 2)?, 16).ok().map(|b| f64::from(b) / 255.0);
+    let a = if h.len() >= 8 { v(6)? } else { 1.0 };
+    Some(UIColor::colorWithRed_green_blue_alpha(v(0)?, v(2)?, v(4)?, a))
 }
 
 /// iOS 26's glass configurations, when this system has them.
@@ -64,8 +74,8 @@ impl Button {
         let label = UIColor::labelColor();
         match self.kind.as_str() {
             "primary" => {
-                config.setBaseBackgroundColor(Some(&label));
-                config.setBaseForegroundColor(Some(&UIColor::systemBackgroundColor()));
+                config.setBaseBackgroundColor(Some(self.tint.as_deref().unwrap_or(&label)));
+                config.setBaseForegroundColor(Some(self.tint_text.as_deref().unwrap_or(&UIColor::systemBackgroundColor())));
             }
             "danger" => config.setBaseForegroundColor(Some(&UIColor::systemRedColor())),
             _ => config.setBaseForegroundColor(Some(&label)),
@@ -89,6 +99,8 @@ impl NativeComponent for Button {
             "kind" => self.kind = text(),
             "size" => self.large = text() == "large",
             "loading" => self.loading = on(),
+            "tint" => self.tint = color(&text()),
+            "tintText" => self.tint_text = color(&text()),
             "disabled" => {
                 self.button.setEnabled(!on());
                 return;
@@ -107,7 +119,7 @@ fn make(context: ComponentContext) -> Box<dyn NativeComponent> {
     };
     let button = UIButton::buttonWithConfiguration_primaryAction(&UIButtonConfiguration::plainButtonConfiguration(mtm), None);
     unsafe { button.addTarget_action_forControlEvents(Some(&target as &AnyObject), sel!(pressed:), UIControlEvents::PrimaryActionTriggered) };
-    let b = Button { button, _target: target, context, mtm, title: String::new(), kind: "bordered".into(), large: false, loading: false };
+    let b = Button { button, _target: target, context, mtm, title: String::new(), kind: "bordered".into(), large: false, loading: false, tint: None, tint_text: None };
     b.configure();
     Box::new(b)
 }

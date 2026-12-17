@@ -1,7 +1,7 @@
 // Shared pieces of the phone UI, after the Figma "Mobile" components (docs/design/mobile.md §5):
 // ink pill buttons, inset cards on `secondary`, glass buttons for navigation, Kubai identity
 // icons, brand marks for agents and networks, Remix icons for controls. Colors are tokens only.
-import { Image, nativeComponent, platform, signal, Text, untracked, View } from "nsh";
+import { Image, nativeComponent, platform, signal, Text, token, untracked, View } from "nsh";
 import { Scanner } from "oarlo-app";
 import { createNavStack, NavPage } from "nsh/base";
 import { t } from "nsh/i18n";
@@ -242,13 +242,13 @@ const NATIVE = (() => {
     return false;
   }
 })();
-const NativeButton = nativeComponent<{ title: string; kind: string; size: string; disabled: boolean; loading: boolean }, { press: null }>("oarlo.button", {
-  props: ["title", "kind", "size", "disabled", "loading"],
+const NativeButton = nativeComponent<{ title: string; kind: string; size: string; disabled: boolean; loading: boolean; tint: string; tintText: string }, { press: null }>("oarlo.button", {
+  props: ["title", "kind", "size", "disabled", "loading", "tint", "tintText"],
   events: ["press"],
 });
 
 /**
- * Buttons: `primary` (ink, one per surface), the default, `plain` (text link), `danger`; `small` is
+ * Buttons: `primary` (the brand, one per surface), the default, `plain` (text link), `danger`; `small` is
  * the in-card size; `loading` shows a spinner and does nothing. On iOS they are UIKit's (prominent
  * glass, glass, plain, glass in red); on Android and the web, Material 3's (filled, filled tonal,
  * text, error).
@@ -275,6 +275,8 @@ export function Button(props: {
         size={props.small ? "small" : "large"}
         disabled={!!props.disabled}
         loading={!!props.loading}
+        tint={token("brand")}
+        tintText={token("brand-foreground")}
         onPress={() => !off() && props.onPress()}
         class={props.small ? "" : "self-stretch"}
       />
@@ -291,12 +293,12 @@ export function Button(props: {
       : props.plain
         ? ""
         : props.primary
-          ? "bg-primary"
+          ? "bg-brand"
           : props.danger
             ? "border border-destructive"
             : "border border-border";
   const text = () =>
-    off() ? "text-foreground/40" : props.primary ? "text-primary-foreground" : props.danger ? "text-destructive" : "text-foreground";
+    off() ? "text-foreground/40" : props.primary ? "text-brand-foreground" : props.danger ? "text-destructive" : "text-foreground";
   return (
     <View
       role="button"

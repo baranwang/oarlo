@@ -1,7 +1,7 @@
 // Adding a host: the first-run welcome, the "Add host" page, the pairing checklist and its
 // errors, and the "Connect to the Tailscale network" sheet. docs/design/mobile.md §2.1, §4.1, §4.6;
 // Figma Mobile "Onboarding" and "连接 · 手机端".
-import { Clipboard, colorScheme, Image, nativeComponent, Scroll, signal, Text, View } from "nsh";
+import { Canvas, Clipboard, colorScheme, Image, nativeComponent, Scroll, signal, Text, View } from "nsh";
 import { AlertDialog, Dialog, Input, Sheet } from "nsh/base";
 import { Scanner } from "oarlo-app";
 import { t } from "nsh/i18n";
@@ -67,20 +67,30 @@ function ScanSheet(props: { open: boolean; onClose: () => void }) {
       <If when={props.open}>
         <View testID="scan-sheet" class="flex-1 bg-black">
           <NativeScanner class="flex-1" onCode={(e) => found(e.value)} onDenied={() => blocked("add.scan_denied")} onUnavailable={() => blocked("add.scan_unavailable")} />
-          {/* The viewfinder: the camera dimmed round a 64-step square with white corners, the hint under it. */}
+          {/* The viewfinder: the camera dimmed round a 64-step square whose hole has the corners'
+              radius (16), white corners on it, the hint under it. */}
+          <Canvas
+            class="pointer-events-none absolute inset-0"
+            draw={(cx, { width, height }) => {
+              const side = steps(64);
+              cx.beginPath();
+              cx.rect(0, 0, width, height);
+              cx.roundRect((width - side) / 2, (height - side) / 2, side, side, steps(4));
+              cx.fillStyle = "rgba(0, 0, 0, 0.5)";
+              cx.fill("evenodd");
+            }}
+          />
           <View class="pointer-events-none absolute inset-0">
-            <View class="flex-1 bg-black/50" />
-            <View class="flex-row">
-              <View class="flex-1 bg-black/50" />
+            <View class="flex-1" />
+            <View class="flex-row justify-center">
               <View testID="scan-frame" class="h-64 w-64">
                 <View class="absolute left-0 top-0 h-8 w-8 rounded-tl-2xl border-l-4 border-t-4 border-white" />
                 <View class="absolute right-0 top-0 h-8 w-8 rounded-tr-2xl border-r-4 border-t-4 border-white" />
                 <View class="absolute bottom-0 left-0 h-8 w-8 rounded-bl-2xl border-b-4 border-l-4 border-white" />
                 <View class="absolute bottom-0 right-0 h-8 w-8 rounded-br-2xl border-b-4 border-r-4 border-white" />
               </View>
-              <View class="flex-1 bg-black/50" />
             </View>
-            <View class="flex-1 items-center bg-black/50 px-8 pt-6">
+            <View class="flex-1 items-center px-8 pt-6">
               <Text class="text-center text-subheadline text-white">{note() ?? t("add.scan_hint")}</Text>
             </View>
           </View>
