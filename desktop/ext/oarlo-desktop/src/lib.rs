@@ -32,7 +32,14 @@ impl Bridge {
                 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy};
                 let mtm = objc2::MainThreadMarker::new().expect("main thread");
                 let app = NSApplication::sharedApplication(mtm);
+                // `nsh run`'s host has no bundle: its icon is one set at launch, which a Dock tile made
+                // by the policy change does not take (it shows the executable's), so set it again.
+                let icon = app.applicationIconImage();
                 app.setActivationPolicy(if show { NSApplicationActivationPolicy::Regular } else { NSApplicationActivationPolicy::Accessory });
+                // SAFETY: the setter is unsafe only because it might not take `None`; this passes an image.
+                if let Some(icon) = icon.filter(|_| show) {
+                    unsafe { app.setApplicationIconImage(Some(&icon)) };
+                }
                 if show {
                     // A policy turned regular leaves the app behind the others until activated.
                     #[allow(deprecated)]
