@@ -4,7 +4,7 @@ import { Scroll, signal, Text, View } from "nsh";
 import { t } from "nsh/i18n";
 import { allRequests, answer, type Host, type HostRequest, hostName, hosts, links, retryAll, type Session, sessions, tailscaleSheet } from "./hosts";
 import macbook from "../assets/icons/macbook-line.svg";
-import { AgentMark, ago, Button, Chevron, CountBadge, describe, GlassButton, Icon, Kubai, linkText, nav, permissionTitle, shortPath, Spinner, StatusDot, statusText } from "./ui";
+import { AgentMark, ago, Button, Chevron, CountBadge, describe, GlassButton, Icon, Kubai, linkText, nav, permissionTitle, shortPath, Spinner, StatusDot, statusText, steps } from "./ui";
 
 /** A host's live sessions, the newest first; those waiting on the user are in "Needs you". */
 export function hostSessions(id: string): Session[] {
@@ -35,13 +35,13 @@ function NeedsYouCard(props: { r: HostRequest; count: number }) {
   const open = () => nav.push({ name: "chat", host: r().host, id: r().session_id });
   const what = () => (r().kind === "permission" ? permissionTitle(r()) : describe(r()));
   return (
-    <View testID={`needs-${r().host}-${r().id}`} role="button" onPress={open} class="mx-5 gap-3 rounded-[22px] bg-secondary p-4 active:opacity-80">
+    <View testID={`needs-${r().host}-${r().id}`} role="button" onPress={open} class="mx-5 gap-3 rounded-3xl bg-secondary p-4 active:opacity-80">
       <View class="flex-row items-center gap-3">
         <AgentMark agent={s()?.agent ?? "claude"} />
-        <Text class="line-clamp-1 flex-1 text-[17px] font-semibold text-foreground">{s()?.title || shortPath(s()?.cwd ?? "")}</Text>
+        <Text class="line-clamp-1 flex-1 text-body font-semibold text-foreground">{s()?.title || shortPath(s()?.cwd ?? "")}</Text>
         <CountBadge n={props.count} />
       </View>
-      <Text class="line-clamp-1 text-[13px] text-muted-foreground">
+      <Text class="line-clamp-1 text-footnote text-muted-foreground">
         {h() ? hostName(h()!) : ""}
         {" · "}
         <Text class="font-semibold text-attention-text">
@@ -49,9 +49,9 @@ function NeedsYouCard(props: { r: HostRequest; count: number }) {
         </Text>
       </Text>
       <If when={r().kind === "permission"}>
-        <Text class="line-clamp-3 font-mono text-[13px] text-foreground">{describe(r())}</Text>
+        <Text class="line-clamp-3 font-mono text-footnote text-foreground">{describe(r())}</Text>
       </If>
-      <If when={error()}>{(e) => <Text class="text-[13px] text-destructive">{e()}</Text>}</If>
+      <If when={error()}>{(e) => <Text class="text-footnote text-destructive">{e()}</Text>}</If>
       <View class="flex-row justify-end gap-2">
         <If when={r().kind === "permission"} else={<Button small label={t("home.answer")} onPress={open} testID="answer" />}>
           <Button small label={t("perm.deny")} onPress={() => void act({ deny: "Denied from the phone" })} testID="deny" />
@@ -75,22 +75,22 @@ function SessionRow(props: { host: string; s: Session; dim?: boolean; last?: boo
       <View class="h-8 w-8 items-center justify-center">
         <AgentMark agent={s().agent} />
       </View>
-      <View class="flex-1 gap-0.5">
-        <Text class="line-clamp-1 text-[17px] text-foreground">{s().title || shortPath(s().cwd)}</Text>
-        <Text class="line-clamp-1 text-[15px] text-muted-foreground">
+      <View class="flex-1 ">
+        <Text class="line-clamp-1 text-body text-foreground">{s().title || shortPath(s().cwd)}</Text>
+        <Text class="line-clamp-1 text-subheadline text-muted-foreground">
           {s().agent === "codex" ? "Codex" : "Claude"} · {shortPath(s().cwd)}
         </Text>
       </View>
-      <View class="items-end gap-1.5 pr-5">
-        <Text class="text-[12px] text-muted-foreground">{ago(s().updated * 1000)}</Text>
+      <View class="items-end gap-2 pr-5">
+        <Text class="text-caption text-muted-foreground">{ago(s().updated * 1000)}</Text>
         <View accessibilityLabel={statusText(s().status)}>
           <If when={s().status === "working"} else={<StatusDot status={s().status} />}>
-            <Spinner class="h-3.5 w-3.5 tint-live" />
+            <Spinner class="h-4 w-4 tint-live" />
           </If>
         </View>
       </View>
       <If when={!props.last}>
-        <View class="absolute bottom-0 left-[64px] right-0 h-px bg-border" />
+        <View class="absolute bottom-0 left-16 right-0 h-px bg-border" />
       </If>
     </View>
   );
@@ -100,9 +100,9 @@ function HostGroup(props: { h: Host; single: boolean; away: boolean }) {
   const l = () => links()[props.h.id];
   const list = () => hostSessions(props.h.id);
   const offlineRow = (
-    <View role="button" testID={`offline-${props.h.id}`} onPress={() => nav.push({ name: "host", id: props.h.id })} class="mx-5 flex-row items-center gap-2 rounded-[22px] bg-secondary px-4 py-3 active:opacity-70">
+    <View role="button" testID={`offline-${props.h.id}`} onPress={() => nav.push({ name: "host", id: props.h.id })} class="mx-5 flex-row items-center gap-2 rounded-3xl bg-secondary px-4 py-3 active:opacity-70">
       <StatusDot status="offline" />
-      <Text class="line-clamp-1 flex-1 text-[15px] text-muted-foreground">
+      <Text class="line-clamp-1 flex-1 text-subheadline text-muted-foreground">
         <Text class="font-semibold text-foreground">{hostName(props.h)}</Text> · {linkText(props.h, l())}
       </Text>
       <Chevron />
@@ -112,16 +112,16 @@ function HostGroup(props: { h: Host; single: boolean; away: boolean }) {
     <If when={props.away || l()?.status !== "offline"} else={offlineRow}>
       <View class="gap-1 pt-3">
         <View class="flex-row items-center gap-2 px-5 pb-1">
-          <If when={!props.single || props.away} else={<Text class="text-[13px] font-semibold text-muted-foreground">{t("home.sessions")}</Text>}>
+          <If when={!props.single || props.away} else={<Text class="text-footnote font-semibold text-muted-foreground">{t("home.sessions")}</Text>}>
             <StatusDot status={props.away ? "offline" : (l()?.status ?? "connecting")} />
-            <Text class="text-[15px] font-semibold text-foreground">{hostName(props.h)}</Text>
-            <Text class="line-clamp-1 flex-1 text-[15px] text-muted-foreground">· {props.away ? t("link.unreachable") : linkText(props.h, l())}</Text>
+            <Text class="text-subheadline font-semibold text-foreground">{hostName(props.h)}</Text>
+            <Text class="line-clamp-1 flex-1 text-subheadline text-muted-foreground">· {props.away ? t("link.unreachable") : linkText(props.h, l())}</Text>
           </If>
         </View>
         <If when={props.away}>
-          <View testID={`away-${props.h.id}`} class="mx-5 mb-1 gap-1 rounded-[22px] bg-secondary p-4">
-            <Text class="text-[17px] text-foreground">{t("home.away_title", { name: hostName(props.h) })}</Text>
-            <Text class="text-[13px] text-muted-foreground">{t("home.away_body")}</Text>
+          <View testID={`away-${props.h.id}`} class="mx-5 mb-1 gap-1 rounded-3xl bg-secondary p-4">
+            <Text class="text-body text-foreground">{t("home.away_title", { name: hostName(props.h) })}</Text>
+            <Text class="text-footnote text-muted-foreground">{t("home.away_body")}</Text>
             <View class="items-end pt-2">
               <Button small label={t("pair.connect")} onPress={() => tailscaleSheet.set({ host: hostName(props.h) })} testID="away-connect" />
             </View>
@@ -150,20 +150,20 @@ export function Home() {
         <GlassButton label={t("hosts.title")} onPress={() => nav.push({ name: "hosts" })} testID="hosts">
           <Icon src={macbook} class="h-5 w-5 tint-foreground" />
           <If when={problem()}>
-            <View class="absolute right-0.5 top-0.5 h-2.5 w-2.5 rounded-full border-2 border-background bg-destructive" />
+            <View class="absolute right-0 top-0 h-3 w-3 rounded-full border-2 border-background bg-destructive" />
           </If>
         </GlassButton>
       </View>
-      <Text class="px-5 pb-2 text-[34px] font-bold text-foreground">{t("app.title")}</Text>
+      <Text class="px-5 pb-2 text-large-title font-bold text-foreground">{t("app.title")}</Text>
       <If when={allOffline()}>
-        <View class="mx-5 mb-2 flex-row items-center gap-3 rounded-[22px] bg-secondary px-4 py-3">
-          <Text class="flex-1 text-[15px] text-foreground">{t("home.all_offline")}</Text>
+        <View class="mx-5 mb-2 flex-row items-center gap-3 rounded-3xl bg-secondary px-4 py-3">
+          <Text class="flex-1 text-subheadline text-foreground">{t("home.all_offline")}</Text>
           <Button small label={t("home.retry_now")} onPress={retryAll} testID="retry-all" />
         </View>
       </If>
       <Scroll class="flex-1" contentClass={`gap-3 pb-10 ${allOffline() ? "opacity-40" : ""}`}>
         <If when={cards().length > 0}>
-          <Text class="px-9 pt-1 text-[13px] font-semibold text-muted-foreground">{t("home.needs_you", { count: needs().length })}</Text>
+          <Text class="px-9 pt-1 text-footnote font-semibold text-muted-foreground">{t("home.needs_you", { count: needs().length })}</Text>
           <Each of={cards()} key={(r) => `${r.host}/${r.id}`}>
             {(r) => <NeedsYouCard r={r()} count={countOf(r())} />}
           </Each>
@@ -173,9 +173,9 @@ export function Home() {
         </Each>
         <If when={empty() && !allOffline()}>
           <View testID="empty" class="items-center gap-3 px-10 pt-20">
-            <Kubai name="messages" size={56} />
-            <Text class="text-[17px] font-semibold text-foreground">{t("home.empty_title")}</Text>
-            <Text class="text-center text-[15px] text-muted-foreground">{t("home.empty_body")}</Text>
+            <Kubai name="messages" size={steps(14)} />
+            <Text class="text-body font-semibold text-foreground">{t("home.empty_title")}</Text>
+            <Text class="text-center text-subheadline text-muted-foreground">{t("home.empty_body")}</Text>
           </View>
         </If>
       </Scroll>

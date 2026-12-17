@@ -77,5 +77,49 @@
       }
     }
   },
-  "icon": "assets/appicon.png"
+  "icon": "assets/appicon.png",
+  "tailwind": {
+    "fontSize": {
+      "large-title": [
+        34,
+        1.176471
+      ],
+      "title-1": [
+        28,
+        1.285714
+      ],
+      "title-2": [
+        22,
+        1.272727
+      ],
+      "title-3": [
+        20,
+        1.2
+      ],
+      "body": [
+        17,
+        1.411765
+      ],
+      "callout": [
+        16,
+        1.25
+      ],
+      "subheadline": [
+        15,
+        1.333333
+      ],
+      "label": [
+        14,
+        1.428571
+      ],
+      "footnote": [
+        13,
+        1.230769
+      ],
+      "caption": [
+        12,
+        1.333333
+      ]
+    }
+  }
 }

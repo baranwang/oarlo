@@ -10,7 +10,7 @@ import {
 } from "./hosts";
 import appIcon from "../assets/logo/appicon-static.svg";
 import check from "../assets/icons/check-line.svg";
-import { Brand, Button, Chevron, HostMark, Icon, Kubai, KubaiTaps, nav, Page, RouteIcon, routeHost, routeTitle, Section, Spinner, tapCounter } from "./ui";
+import { Brand, Button, Chevron, HostMark, Icon, Kubai, KubaiTaps, nav, Page, RouteIcon, routeHost, routeTitle, Section, Spinner, tapCounter, steps } from "./ui";
 
 /** Opens a pairing link (from the camera, a paste or a tap). */
 export function openLink(text: string): boolean {
@@ -57,7 +57,7 @@ function Ways(props: { onManual: () => void }) {
       <Button label={t("add.scan")} primary onPress={scan} testID="scan" />
       <Button label={t("add.paste")} onPress={() => void paste()} testID="paste" />
       <Button label={t("add.manual")} plain onPress={props.onManual} testID="manual" />
-      <If when={error()}>{(e) => <Text class="text-center text-[13px] text-destructive">{e()}</Text>}</If>
+      <If when={error()}>{(e) => <Text class="text-center text-footnote text-destructive">{e()}</Text>}</If>
     </View>
   );
 }
@@ -83,7 +83,7 @@ function Manual() {
           autoCorrect={false}
           keyboardType="url"
           placeholder="192.168.1.20:7600"
-          class="px-4 py-3 font-mono text-[17px] text-foreground"
+          class="px-4 py-3 font-mono text-body text-foreground"
         />
       </Section>
       <Section title={t("add.code")} footer={t("add.code_help")}>
@@ -94,10 +94,10 @@ function Manual() {
           keyboardType="number-pad"
           maxLength={6}
           placeholder="123456"
-          class="px-4 py-3 text-center font-mono text-[28px] tracking-[0.3em] text-foreground"
+          class="px-4 py-3 text-center font-mono text-title-1 tracking-widest text-foreground"
         />
       </Section>
-      <If when={error()}>{(e) => <Text class="px-9 text-[13px] text-destructive">{e()}</Text>}</If>
+      <If when={error()}>{(e) => <Text class="px-9 text-footnote text-destructive">{e()}</Text>}</If>
       <View class="px-5">
         <Button label={t("add.continue")} primary disabled={!address().trim() || code().trim().length !== 6} onPress={submit} testID="continue" />
       </View>
@@ -121,20 +121,20 @@ function RouteCheckRow(props: { route: Route; check: Check; last: boolean }) {
   return (
     <View testID={`check-${r().url}`} class="flex-row items-center gap-3 px-4 py-3">
       <View class="h-9 w-9 items-center justify-center">
-        <RouteIcon route={r()} size={40} />
+        <RouteIcon route={r()} size={steps(10)} />
       </View>
-      <View class="flex-1 gap-0.5">
-        <Text class="text-[17px] text-foreground">{routeTitle(r())}</Text>
-        <Text class="line-clamp-1 text-[13px] text-muted-foreground">{detail()}</Text>
+      <View class="flex-1 ">
+        <Text class="text-body text-foreground">{routeTitle(r())}</Text>
+        <Text class="line-clamp-1 text-footnote text-muted-foreground">{detail()}</Text>
       </View>
       <If when={props.check === "checking"}>
         <Spinner />
       </If>
       <If when={props.check === "ok"}>
-        <Icon src={check} class="h-[22px] w-[22px] tint-success" />
+        <Icon src={check} class="h-6 w-6 tint-success" />
       </If>
       <If when={props.check === "fail" || props.check === "identity"}>
-        <If when={isPrivate() && props.check === "fail"} else={<Text class="text-[15px] text-muted-foreground">{t("pair.cant_connect")}</Text>}>
+        <If when={isPrivate() && props.check === "fail"} else={<Text class="text-subheadline text-muted-foreground">{t("pair.cant_connect")}</Text>}>
           <Button small label={t("pair.connect")} onPress={() => tailscaleSheet.set({ host: pairing()?.invite.name || t("pair.this_host") })} testID="connect-tailscale" />
         </If>
       </If>
@@ -167,10 +167,10 @@ export function Pairing() {
       <If when={p().stage !== "error"}>
         <View class="flex-1 gap-8 pt-24">
           <View class="items-center gap-1 px-5">
-            <HostMark kind={p().invite.kind ?? "mac"} size={64} />
-            <Text class="mt-3 text-center text-[22px] font-semibold text-foreground">{t("pair.confirm", { name: name() })}</Text>
+            <HostMark kind={p().invite.kind ?? "mac"} large />
+            <Text class="mt-3 text-center text-title-2 font-semibold text-foreground">{t("pair.confirm", { name: name() })}</Text>
             <If when={kind()}>
-              <Text class="text-[15px] text-muted-foreground">{kind()}</Text>
+              <Text class="text-subheadline text-muted-foreground">{kind()}</Text>
             </If>
           </View>
           <Section title={t("detail.routes")} footer={footer()}>
@@ -200,11 +200,11 @@ export function Pairing() {
       </If>
       <If when={p().stage === "error"}>
         <View class="flex-1 items-center justify-center gap-3 px-8">
-          <Kubai name={p().error === "bad_code" ? "keyboard" : p().error === "identity" ? "shield-alert" : "wifi-off"} size={64} />
-          <Text class="text-center text-[22px] font-semibold text-foreground">
+          <Kubai name={p().error === "bad_code" ? "keyboard" : p().error === "identity" ? "shield-alert" : "wifi-off"} size={steps(16)} />
+          <Text class="text-center text-title-2 font-semibold text-foreground">
             {p().error === "identity" ? t("err.identity_title") : p().error === "bad_code" ? t("err.bad_code_title") : t("pair.cant_reach", { name: name() })}
           </Text>
-          <Text testID="pair-error" class="text-center text-[15px] text-muted-foreground">
+          <Text testID="pair-error" class="text-center text-subheadline text-muted-foreground">
             {p().error === "identity" ? t("err.identity_body") : failureText(p().error!, p().invite.routes)}
           </Text>
         </View>
@@ -227,12 +227,12 @@ export function Welcome() {
         else={
           <>
             <View class="flex-1 gap-2 px-5 pt-32">
-              <Image src={appIcon} accessibilityLabel="Oarlo" style={{ width: 64, height: 64 }} />
-              <Text class="mt-4 text-[34px] font-bold text-foreground">{t("app.title")}</Text>
-              <Text class="text-[17px] text-muted-foreground">{t("welcome.intro")}</Text>
+              <Image src={appIcon} accessibilityLabel="Oarlo" class="h-16 w-16" />
+              <Text class="mt-4 text-large-title font-bold text-foreground">{t("app.title")}</Text>
+              <Text class="text-body text-muted-foreground">{t("welcome.intro")}</Text>
             </View>
             <View class="gap-3 px-5 pb-4">
-              <Text class="text-center text-[13px] text-muted-foreground">{t("welcome.hint")}</Text>
+              <Text class="text-center text-footnote text-muted-foreground">{t("welcome.hint")}</Text>
               <Ways onManual={() => manual.set(true)} />
             </View>
           </>
@@ -241,7 +241,7 @@ export function Welcome() {
         <View class="h-14 flex-row items-center px-4">
           <Button label={t("pair.other_way")} plain small onPress={() => manual.set(false)} />
         </View>
-        <Text class="px-5 pb-4 text-[34px] font-bold text-foreground">{t("add.manual")}</Text>
+        <Text class="px-5 pb-4 text-large-title font-bold text-foreground">{t("add.manual")}</Text>
         <Manual />
       </If>
     </View>
@@ -254,7 +254,7 @@ export function AddHost() {
   return (
     <Page title={manual() ? t("add.manual") : t("add.title")} large testID="add-host">
       <View class="gap-6 pt-2">
-        <Text class="px-5 text-[15px] text-muted-foreground">{t("add.hint")}</Text>
+        <Text class="px-5 text-subheadline text-muted-foreground">{t("add.hint")}</Text>
         <If when={manual()} else={<View class="px-5"><Ways onManual={() => manual.set(true)} /></View>}>
           <Manual />
         </If>
@@ -267,11 +267,11 @@ export function AddHost() {
 function Choice(props: { icon: any; title: string; detail: string; onPress: () => void; testID: string }) {
   const { taps, tapped } = tapCounter();
   return (
-    <View role="button" testID={props.testID} accessibilityLabel={props.title} onPress={tapped(() => props.onPress())} class="flex-row items-center gap-3 rounded-[22px] bg-secondary px-4 py-4 active:opacity-70">
+    <View role="button" testID={props.testID} accessibilityLabel={props.title} onPress={tapped(() => props.onPress())} class="flex-row items-center gap-3 rounded-3xl bg-secondary px-4 py-4 active:opacity-70">
       <KubaiTaps.Provider value={taps}>{props.icon}</KubaiTaps.Provider>
-      <View class="flex-1 gap-0.5">
-        <Text class="text-[17px] text-foreground">{props.title}</Text>
-        <Text class="text-[13px] text-muted-foreground">{props.detail}</Text>
+      <View class="flex-1 ">
+        <Text class="text-body text-foreground">{props.title}</Text>
+        <Text class="text-footnote text-muted-foreground">{props.detail}</Text>
       </View>
       <Chevron />
     </View>
@@ -297,24 +297,24 @@ export function TailscaleSheet() {
     // Not built yet: Oarlo's own Tailscale node (an embedded tsnet) — see the PR's open items.
     void AlertDialog.show({ title: t("ts.signin_unavailable_title"), description: t("ts.signin_unavailable"), actions: [{ id: "ok", label: t("common.ok"), role: "cancel" }] });
   return (
-    <Sheet open={!!tailscaleSheet()} side="bottom" grabber onOpenChange={({ open }) => !open && close()} popupClass="rounded-t-[28px] bg-background">
+    <Sheet open={!!tailscaleSheet()} side="bottom" grabber onOpenChange={({ open }) => !open && close()} popupClass="rounded-t-4xl bg-background">
       <View testID="tailscale-sheet" class="gap-3 px-5 pb-8 pt-4" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
         <If when={step() === "choose"}>
-          <Text class="text-center text-[20px] font-semibold text-foreground">{t("ts.title")}</Text>
-          <Text class="pb-2 text-center text-[13px] text-muted-foreground">{t("ts.why", { host: tailscaleSheet()?.host ?? "" })}</Text>
+          <Text class="text-center text-title-3 font-semibold text-foreground">{t("ts.title")}</Text>
+          <Text class="pb-2 text-center text-footnote text-muted-foreground">{t("ts.why", { host: tailscaleSheet()?.host ?? "" })}</Text>
           <Choice icon={<Kubai name="shield" />} title={t("ts.use_tool")} detail={t("ts.use_tool_detail")} onPress={useTool} testID="ts-use-tool" />
           <Choice icon={<Brand name="tailscale" />} title={t("ts.signin")} detail={t("ts.signin_detail")} onPress={() => step.set("signin")} testID="ts-signin" />
           <Button label={t("ts.later")} plain onPress={close} testID="ts-later" />
         </If>
         <If when={step() === "signin"}>
           <View class="items-center pb-2">
-            <Brand name="tailscale" size={64} />
+            <Brand name="tailscale" size={steps(16)} />
           </View>
-          <Text class="text-center text-[22px] font-semibold text-foreground">{t("ts.signin")}</Text>
+          <Text class="text-center text-title-2 font-semibold text-foreground">{t("ts.signin")}</Text>
           <View class="gap-2 pb-2">
-            <Text class="text-[15px] text-foreground">• {t("ts.signin_point1", { device: device()?.name ?? "" })}</Text>
-            <Text class="text-[15px] text-foreground">• {t("ts.signin_point2")}</Text>
-            <Text class="text-[15px] text-foreground">• {t("ts.signin_point3")}</Text>
+            <Text class="text-subheadline text-foreground">• {t("ts.signin_point1", { device: device()?.name ?? "" })}</Text>
+            <Text class="text-subheadline text-foreground">• {t("ts.signin_point2")}</Text>
+            <Text class="text-subheadline text-foreground">• {t("ts.signin_point3")}</Text>
           </View>
           <Button label={t("ts.signin_button")} primary onPress={signIn} testID="ts-signin-button" />
           <Button label={t("pair.cancel")} plain onPress={() => step.set("choose")} />

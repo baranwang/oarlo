@@ -7,7 +7,7 @@ import { Chat } from "./src/Chat";
 import { Home } from "./src/Home";
 import { HostDetail, Hosts, RouteDetail } from "./src/HostPages";
 import { banner, hostById, hostName, hosts, load, loaded, pairing, resumed, sessions, toast } from "./src/hosts";
-import { describe, Kubai, nav, permissionTitle, requestIcon } from "./src/ui";
+import { describe, Kubai, nav, permissionTitle, requestIcon, steps } from "./src/ui";
 
 // `oarlo pair` shows a QR code of an `oarlo://pair?...` link; the camera opens it here.
 UrlScheme.on("open", ({ url }) => void openLink(url));
@@ -48,15 +48,14 @@ function Banner() {
           nav.push({ name: "chat", host: b().host, id: b().session_id });
           banner.set(null);
         }}
-        class="absolute left-3 right-3 flex-row items-center gap-3 rounded-[28px] border border-border bg-background px-4 py-3 shadow-lg active:opacity-80"
-        style={{ top: 48 }}
+        class="absolute left-3 right-3 top-12 flex-row items-center gap-3 rounded-4xl border border-border bg-background px-4 py-3 shadow-lg active:opacity-80"
       >
-        <Kubai name={requestIcon(b().kind)} size={28} />
+        <Kubai name={requestIcon(b().kind)} size={steps(7)} />
         <View class="flex-1">
-          <Text class="line-clamp-2 text-[15px] font-semibold text-foreground">
+          <Text class="line-clamp-2 text-subheadline font-semibold text-foreground">
             {hostById(b().host) ? hostName(hostById(b().host)!) : ""} · {t("banner.text", { kind: t(`kind.${b().kind}`), title: what() })}
           </Text>
-          <Text class="line-clamp-1 text-[13px] text-muted-foreground">{sessions()[b().host]?.[b().session_id]?.title ?? ""}</Text>
+          <Text class="line-clamp-1 text-footnote text-muted-foreground">{sessions()[b().host]?.[b().session_id]?.title ?? ""}</Text>
         </View>
       </View>
     </If>
@@ -101,7 +100,7 @@ function App() {
       <If when={toast()}>
         {(m) => (
           <View testID="toast" class="absolute bottom-10 self-center rounded-full bg-foreground px-4 py-2" style={{ marginBottom: "env(safe-area-inset-bottom)" }}>
-            <Text class="text-[14px] text-background">{m()}</Text>
+            <Text class="text-label text-background">{m()}</Text>
           </View>
         )}
       </If>

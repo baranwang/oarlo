@@ -23,6 +23,14 @@ import tools from "../assets/icons/tools-line.svg";
 export { Brand, Kubai, KubaiTaps };
 
 /**
+ * Tailwind's spacing step, in points (nsh.json leaves tailwind.spacing at its default, 4): every size
+ * in this app is a whole number of steps, as `h-1` is 4 and `h-2` is 8. `steps(n)` is n steps, for the
+ * sizes code passes as numbers (icons, marks).
+ */
+export const STEP = 4;
+export const steps = (n: number) => n * STEP;
+
+/**
  * A control's taps, for the Kubai icons inside it (put them under `<KubaiTaps.Provider value={taps}>`):
  * each tap plays them once, as Kubai plays its icons on touch screens.
  */
@@ -48,32 +56,30 @@ export function Icon(props: { src: any; class?: string }) {
 export const Chevron = () => <Icon src={chevron} class="h-5 w-5 tint-placeholder" />;
 export const Spinner = (props: { class?: string }) => <Icon src={loader} class={`animate-spin ${props.class ?? "h-5 w-5 tint-muted-foreground"}`} />;
 
-/** The agent's mark, scaled 1.6× so it fills its 24 box (README, Icons). */
-export function AgentMark(props: { agent: Agent; size?: number }) {
-  const s = () => props.size ?? 24;
+/** The agent's mark, drawn 10 steps in its 6-step box so the artwork fills it (README, Icons). */
+export function AgentMark(props: { agent: Agent }) {
   return (
-    <View style={{ width: s(), height: s() }} class="items-center justify-center">
-      <View style={{ position: "absolute", left: -s() * 0.3, top: -s() * 0.3 }}>
-        <Brand name={props.agent === "codex" ? "codex" : "claude"} size={s() * 1.6} />
+    <View class="h-6 w-6 items-center justify-center">
+      <View class="absolute -left-2 -top-2">
+        <Brand name={props.agent === "codex" ? "codex" : "claude"} size={steps(10)} />
       </View>
     </View>
   );
 }
 
-/** A host's icon: 64 on the page background, 36 inside inset cards; the icon is a bit larger than its tile. */
-export function HostMark(props: { kind: string; size?: 64 | 36 }) {
-  const s = () => props.size ?? 36;
+/** A host's icon: large (16 steps) on the page background, else 9 steps inside inset cards; the icon is a bit larger than its tile. */
+export function HostMark(props: { kind: string; large?: boolean }) {
   const name = (): KubaiName => (props.kind === "server" || props.kind === "linux" ? "server" : "laptop");
   return (
-    <View style={{ width: s(), height: s() }} class="items-center justify-center">
-      <Kubai name={name()} size={s() === 64 ? 70 : 40} />
+    <View class={`items-center justify-center ${props.large ? "h-16 w-16" : "h-9 w-9"}`}>
+      <Kubai name={name()} size={props.large ? steps(18) : steps(10)} />
     </View>
   );
 }
 
 /** The icon of a route: the provider's mark when known, else the route type's Kubai icon. */
 export function RouteIcon(props: { route: Pick<HostRoute, "type" | "label">; size?: number }) {
-  const s = () => props.size ?? 28;
+  const s = () => props.size ?? steps(7);
   const brand = (): BrandName | null => {
     const l = (props.route.label ?? "").toLowerCase();
     if (l.includes("tailscale")) return "tailscale";
@@ -175,12 +181,12 @@ export function Page(props: { title: string; subtitle?: string; right?: JSX.Elem
       <If
         when={props.subtitle}
         else={
-          <Text class="line-clamp-1 flex-1 text-center text-[17px] font-semibold text-foreground">{props.large ? "" : props.title}</Text>
+          <Text class="line-clamp-1 flex-1 text-center text-body font-semibold text-foreground">{props.large ? "" : props.title}</Text>
         }
       >
         <View class="flex-1">
-          <Text class="line-clamp-1 text-[15px] font-semibold text-foreground">{props.title}</Text>
-          <Text class="line-clamp-1 text-[12px] text-muted-foreground">{props.subtitle}</Text>
+          <Text class="line-clamp-1 text-subheadline font-semibold text-foreground">{props.title}</Text>
+          <Text class="line-clamp-1 text-caption text-muted-foreground">{props.subtitle}</Text>
         </View>
       </If>
       <View class="min-w-11 items-end">{props.right}</View>
@@ -189,7 +195,7 @@ export function Page(props: { title: string; subtitle?: string; right?: JSX.Elem
   return (
     <NavPage testID={props.testID} title={props.large ? "" : props.title} header={header} headerRight={props.right} class="flex-1 bg-background">
       <If when={props.large}>
-        <Text class="px-5 pb-2 pt-1 text-[34px] font-bold text-foreground">{props.title}</Text>
+        <Text class="px-5 pb-2 pt-1 text-large-title font-bold text-foreground">{props.title}</Text>
       </If>
       {props.children}
     </NavPage>
@@ -229,12 +235,12 @@ export function Button(props: {
       accessibilityLabel={props.label}
       accessibilityState={{ disabled: !!off() }}
       onPress={() => !off() && props.onPress()}
-      class={`flex-row items-center justify-center gap-2 rounded-full ${props.small ? "h-9 px-5" : "h-[50px] px-5"} active:opacity-60 ${box()} ${props.disabled && !props.primary ? "opacity-40" : ""}`}
+      class={`flex-row items-center justify-center gap-2 rounded-full ${props.small ? "h-9 px-5" : "h-12 px-5"} active:opacity-60 ${box()} ${props.disabled && !props.primary ? "opacity-40" : ""}`}
     >
       <If when={props.loading}>
         <Spinner class="h-4 w-4 tint-muted-foreground" />
       </If>
-      <Text class={`${props.small ? "text-[15px]" : "text-[17px] font-semibold"} ${text()}`}>{props.label}</Text>
+      <Text class={`${props.small ? "text-subheadline" : "text-body font-semibold"} ${text()}`}>{props.label}</Text>
     </View>
   );
 }
@@ -247,8 +253,8 @@ export function StatusDot(props: { status: Status | "online" | "offline" | "conn
 
 /** The count of waiting requests: a small attention circle. */
 export const CountBadge = (props: { n: number }) => (
-  <View class="h-5 min-w-5 items-center justify-center rounded-full bg-attention px-1.5">
-    <Text class="text-[12px] font-semibold text-attention-foreground">{props.n}</Text>
+  <View class="h-5 min-w-5 items-center justify-center rounded-full bg-attention px-2">
+    <Text class="text-caption font-semibold text-attention-foreground">{props.n}</Text>
   </View>
 );
 
@@ -258,13 +264,13 @@ export function Section(props: { title?: string; right?: JSX.Element; footer?: s
     <View class="gap-2 px-5" testID={props.testID}>
       <If when={props.title || props.right}>
         <View class="flex-row items-center px-4 pt-2">
-          <Text class="flex-1 text-[13px] font-semibold text-muted-foreground">{props.title ?? ""}</Text>
+          <Text class="flex-1 text-footnote font-semibold text-muted-foreground">{props.title ?? ""}</Text>
           {props.right}
         </View>
       </If>
-      <View class="overflow-hidden rounded-[22px] bg-secondary">{props.children}</View>
+      <View class="overflow-hidden rounded-3xl bg-secondary">{props.children}</View>
       <If when={props.footer}>
-        <Text class="px-4 text-[13px] text-muted-foreground">{props.footer}</Text>
+        <Text class="px-4 text-footnote text-muted-foreground">{props.footer}</Text>
       </If>
     </View>
   );
@@ -294,14 +300,14 @@ export function Row(props: {
       class={`min-h-12 flex-row items-center gap-3 px-4 py-3 ${props.onPress ? "active:bg-border" : ""}`}
     >
       <KubaiTaps.Provider value={taps}>{props.left}</KubaiTaps.Provider>
-      <View class="flex-1 gap-0.5">
-        <Text class={`line-clamp-1 text-[17px] ${props.danger ? "text-destructive" : "text-foreground"}`}>{props.title}</Text>
+      <View class="flex-1 ">
+        <Text class={`line-clamp-1 text-body ${props.danger ? "text-destructive" : "text-foreground"}`}>{props.title}</Text>
         <If when={props.detail}>
-          <Text class={`line-clamp-1 text-[13px] text-muted-foreground ${props.mono ? "font-mono" : ""}`}>{props.detail}</Text>
+          <Text class={`line-clamp-1 text-footnote text-muted-foreground ${props.mono ? "font-mono" : ""}`}>{props.detail}</Text>
         </If>
       </View>
       <If when={props.value}>
-        <Text class="line-clamp-1 text-[17px] text-muted-foreground">{props.value}</Text>
+        <Text class="line-clamp-1 text-body text-muted-foreground">{props.value}</Text>
       </If>
       {props.right}
       <If when={props.chevron}>

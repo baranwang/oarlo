@@ -7,31 +7,31 @@ import { answer, answeredOnHost, chatKey, chats, hostById, hostName, type Item, 
 import arrowUp from "../assets/icons/arrow-up-line.svg";
 import stopIcon from "../assets/icons/stop-fill.svg";
 import closeIcon from "../assets/icons/close-line.svg";
-import { agentName, Button, describe, Icon, Kubai, Page, permissionTitle, requestIcon, shortPath, toolIcon } from "./ui";
+import { agentName, Button, describe, Icon, Kubai, Page, permissionTitle, requestIcon, shortPath, toolIcon, steps } from "./ui";
 
 function Bubble(props: { item: Item; fromHostLabel: boolean }) {
   const i = () => props.item;
   const assistant = (
-    <View class="max-w-[95%] self-start">
-      <TextView selectable markdown={i().text ?? ""} class="text-[16px] text-foreground" />
+    <View class="max-w-11/12 self-start">
+      <TextView selectable markdown={i().text ?? ""} class="text-callout text-foreground" />
     </View>
   );
   const tool = (
     <View class="flex-row items-center gap-2 self-start">
       <Icon src={toolIcon(i().name)} class="h-4 w-4 tint-muted-foreground" />
-      <Text class="line-clamp-1 text-[14px] text-muted-foreground">
+      <Text class="line-clamp-1 text-label text-muted-foreground">
         <Text class="font-semibold text-foreground">{i().name}</Text> <Text class="font-mono">{i().summary}</Text>
       </Text>
     </View>
   );
   return (
     <If when={i().role === "user"} else={<If when={i().role === "tool"} else={assistant}>{tool}</If>}>
-      <View class="max-w-[85%] items-end gap-1 self-end">
+      <View class="max-w-5/6 items-end gap-1 self-end">
         <If when={props.fromHostLabel}>
-          <Text class="text-[12px] text-muted-foreground">{t("chat.from_host")}</Text>
+          <Text class="text-caption text-muted-foreground">{t("chat.from_host")}</Text>
         </If>
-        <View selectable class="rounded-[20px] bg-secondary px-4 py-2.5">
-          <Text class="text-[16px] text-foreground">{i().text}</Text>
+        <View selectable class="rounded-3xl bg-secondary px-4 py-3">
+          <Text class="text-callout text-foreground">{i().text}</Text>
         </View>
       </View>
     </If>
@@ -42,10 +42,10 @@ function Bubble(props: { item: Item; fromHostLabel: boolean }) {
 function CardHead(props: { r: Request; total: number; onHide: () => void }) {
   return (
     <View class="flex-row items-center gap-2">
-      <Kubai name={requestIcon(props.r.kind)} size={20} />
-      <Text class="text-[13px] font-semibold text-muted-foreground">{t(`kind.${props.r.kind}`)}</Text>
+      <Kubai name={requestIcon(props.r.kind)} size={steps(5)} />
+      <Text class="text-footnote font-semibold text-muted-foreground">{t(`kind.${props.r.kind}`)}</Text>
       <If when={props.total > 1}>
-        <Text testID="queue" class="text-[13px] text-muted-foreground">· {t("req.queue", { n: 1, total: props.total })}</Text>
+        <Text testID="queue" class="text-footnote text-muted-foreground">· {t("req.queue", { n: 1, total: props.total })}</Text>
       </If>
       <View class="flex-1" />
       <View role="button" accessibilityLabel={t("req.collapse")} testID="hide-request" onPress={props.onHide} class="h-7 w-7 items-center justify-center active:opacity-60">
@@ -58,9 +58,9 @@ function CardHead(props: { r: Request; total: number; onHide: () => void }) {
 function PermissionBody(props: { r: Request; cwd: string; act: (a: any) => void }) {
   return (
     <View class="gap-2">
-      <Text class="text-[17px] font-semibold text-foreground">{permissionTitle(props.r)}</Text>
-      <Text class="line-clamp-8 rounded-[14px] bg-secondary p-3 font-mono text-[13px] text-foreground">{describe(props.r)}</Text>
-      <Text class="text-[12px] text-muted-foreground">{t("perm.detail", { tool: props.r.tool_name, cwd: shortPath(props.cwd) })}</Text>
+      <Text class="text-body font-semibold text-foreground">{permissionTitle(props.r)}</Text>
+      <Text class="line-clamp-8 rounded-2xl bg-secondary p-3 font-mono text-footnote text-foreground">{describe(props.r)}</Text>
+      <Text class="text-caption text-muted-foreground">{t("perm.detail", { tool: props.r.tool_name, cwd: shortPath(props.cwd) })}</Text>
       <View class="flex-row justify-end gap-2 pt-1">
         <Button small label={t("perm.deny")} onPress={() => props.act({ deny: "Denied from the phone" })} />
         <Button small label={t("perm.allow")} primary onPress={() => props.act({ allow: true })} />
@@ -72,9 +72,9 @@ function PermissionBody(props: { r: Request; cwd: string; act: (a: any) => void 
 function PlanBody(props: { r: Request; act: (a: any) => void }) {
   return (
     <View class="gap-2">
-      <Text class="text-[17px] font-semibold text-foreground">{t("plan.title")}</Text>
+      <Text class="text-body font-semibold text-foreground">{t("plan.title")}</Text>
       <View class="max-h-72">
-        <TextView selectable markdown={String(props.r.tool_input.plan ?? "")} class="text-[15px] text-foreground" />
+        <TextView selectable markdown={String(props.r.tool_input.plan ?? "")} class="text-subheadline text-foreground" />
       </View>
       <View class="flex-row justify-end gap-2">
         <Button small label={t("plan.keep")} onPress={() => props.act({ deny: "Keep planning" })} />
@@ -105,11 +105,11 @@ function QuestionBody(props: { r: Request; act: (a: any) => void }) {
   return (
     <View class="gap-2">
       <If when={questions().length > 1}>
-        <Text class="text-[13px] text-muted-foreground">{t("q.progress", { n: at() + 1, total: questions().length })}</Text>
+        <Text class="text-footnote text-muted-foreground">{t("q.progress", { n: at() + 1, total: questions().length })}</Text>
       </If>
-      <Text class="text-[17px] font-semibold text-foreground">{q()?.question ?? ""}</Text>
+      <Text class="text-body font-semibold text-foreground">{q()?.question ?? ""}</Text>
       <If when={q()?.multiSelect}>
-        <Text class="text-[13px] text-muted-foreground">{t("q.choose_any")}</Text>
+        <Text class="text-footnote text-muted-foreground">{t("q.choose_any")}</Text>
       </If>
       <Each of={q()?.options ?? []}>
         {(o) => (
@@ -118,11 +118,11 @@ function QuestionBody(props: { r: Request; act: (a: any) => void }) {
             accessibilityLabel={o().label}
             accessibilityState={{ selected: isPicked(o().label) }}
             onPress={() => pick(o().label)}
-            class={`gap-0.5 rounded-[14px] border px-4 py-2.5 active:opacity-70 ${isPicked(o().label) ? "border-primary bg-primary-subtle" : "border-border"}`}
+            class={` rounded-2xl border px-4 py-3 active:opacity-70 ${isPicked(o().label) ? "border-primary bg-primary-subtle" : "border-border"}`}
           >
-            <Text class="text-[16px] text-foreground">{o().label}</Text>
+            <Text class="text-callout text-foreground">{o().label}</Text>
             <If when={o().description}>
-              <Text class="text-[13px] text-muted-foreground">{o().description}</Text>
+              <Text class="text-footnote text-muted-foreground">{o().description}</Text>
             </If>
           </View>
         )}
@@ -131,7 +131,7 @@ function QuestionBody(props: { r: Request; act: (a: any) => void }) {
         value={other()[q()?.question] ?? ""}
         onChange={({ value }) => other.update((o) => ({ ...o, [q().question]: value }))}
         placeholder={t("q.other")}
-        class="rounded-[14px] border border-border px-4 py-2.5 text-[16px] text-foreground"
+        class="rounded-2xl border border-border px-4 py-3 text-callout text-foreground"
       />
       <View class="flex-row justify-end gap-2">
         <Button small label={t("q.skip")} onPress={() => props.act({ deny: "The user skipped the question" })} />
@@ -185,18 +185,18 @@ export function Chat(props: { host: string; id: string }) {
             <View class="h-4 w-2/3 rounded-full bg-secondary" />
           </View>
         </If>
-        <List each={items()} inverted estimatedItemSize={48} style={{ flex: 1 }} contentClass="gap-3 px-5 py-3" keyboardDismissMode="interactive">
+        <List each={items()} inverted estimatedItemSize={steps(12)} style={{ flex: 1 }} contentClass="gap-3 px-5 py-3" keyboardDismissMode="interactive">
           {(i) => <Bubble item={i()} fromHostLabel={i().role === "user" && !i().origin && session()?.agent === "claude"} />}
         </List>
         <View class="gap-2 px-4 pb-2" style={{ paddingBottom: "env(safe-area-inset-bottom)" }}>
           <If when={working()}>
-            <Text testID="working" class="px-1 text-[15px] text-muted-foreground">{t("chat.working")}</Text>
+            <Text testID="working" class="px-1 text-subheadline text-muted-foreground">{t("chat.working")}</Text>
           </If>
           <If when={session()?.ended}>
-            <Text class="self-center text-[13px] text-muted-foreground">{t("chat.ended_at", { time: endedAt() })}</Text>
+            <Text class="self-center text-footnote text-muted-foreground">{t("chat.ended_at", { time: endedAt() })}</Text>
           </If>
           <If when={answeredOnHost()[key] && open().length === 0}>
-            <Text testID="answered-on-host" class="self-center rounded-full bg-secondary px-3 py-1 text-[13px] text-muted-foreground">{t("chat.answered_on_host")}</Text>
+            <Text testID="answered-on-host" class="self-center rounded-full bg-secondary px-3 py-1 text-footnote text-muted-foreground">{t("chat.answered_on_host")}</Text>
           </If>
           <Each of={first()} key={(r) => r.id}>
             {(r) => {
@@ -210,13 +210,13 @@ export function Chat(props: { host: string; id: string }) {
                 <If
                   when={hidden() !== r().id}
                   else={
-                    <View role="button" testID="request-chip" onPress={() => hidden.set(null)} class="flex-row items-center gap-1.5 self-start rounded-full bg-attention-surface px-3 py-1.5 active:opacity-60">
-                      <Kubai name={requestIcon(r().kind)} size={16} />
-                      <Text class="text-[13px] font-semibold text-attention-text">{t(`req.chip.${r().kind}`)}</Text>
+                    <View role="button" testID="request-chip" onPress={() => hidden.set(null)} class="flex-row items-center gap-2 self-start rounded-full bg-attention-surface px-3 py-2 active:opacity-60">
+                      <Kubai name={requestIcon(r().kind)} size={steps(4)} />
+                      <Text class="text-footnote font-semibold text-attention-text">{t(`req.chip.${r().kind}`)}</Text>
                     </View>
                   }
                 >
-                  <View testID={`request-${r().id}`} class="gap-3 rounded-[28px] border border-border bg-background p-4 shadow-lg">
+                  <View testID={`request-${r().id}`} class="gap-3 rounded-4xl border border-border bg-background p-4 shadow-lg">
                     <CardHead r={r()} total={open().length} onHide={() => hidden.set(r().id)} />
                     {body}
                   </View>
@@ -224,8 +224,8 @@ export function Chat(props: { host: string; id: string }) {
               );
             }}
           </Each>
-          <If when={error()}>{(e) => <Text class="text-[13px] text-destructive">{e()}</Text>}</If>
-          <View class="flex-row items-end gap-2 rounded-[26px] border border-border bg-background py-1.5 pl-4 pr-1.5 shadow-sm">
+          <If when={error()}>{(e) => <Text class="text-footnote text-destructive">{e()}</Text>}</If>
+          <View class="flex-row items-end gap-2 rounded-3xl border border-border bg-background py-2 pl-4 pr-2 shadow-sm">
             <Input
               testID="composer"
               value={draft()}
@@ -236,7 +236,7 @@ export function Chat(props: { host: string; id: string }) {
               returnKeyType="send"
               placeholder={placeholder()}
               readonly={!canSend()}
-              class="max-h-32 flex-1 py-2 text-[17px] text-foreground"
+              class="max-h-32 flex-1 py-2 text-body text-foreground"
             />
             <View
               role="button"

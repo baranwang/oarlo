@@ -4,12 +4,12 @@
 // of nsh.json. This fails on what isn't: an arbitrary length (`p-[13px]`, `text-[11px]`), a
 // half step (`gap-1.5` is 6), a fixed line height (`leading-[18px]`; the type tokens carry theirs).
 //
-// Usage: node scripts/check-tokens.mjs [dir …]   (default: desktop)
+// Usage: node scripts/check-tokens.mjs [dir …]   (default: desktop and app)
 import fs from "node:fs";
 import path from "node:path";
 
 const root = path.join(path.dirname(new URL(import.meta.url).pathname), "..");
-const dirs = process.argv.slice(2).length ? process.argv.slice(2) : ["desktop"];
+const dirs = process.argv.slice(2).length ? process.argv.slice(2) : ["desktop", "app"];
 const LENGTH = "(?:p|px|py|pt|pr|pb|pl|m|mx|my|mt|mr|mb|ml|gap|gap-x|gap-y|h|w|size|min-h|min-w|max-h|max-w|top|left|right|bottom|inset|inset-x|inset-y|space-x|space-y|rounded(?:-[trbl]{1,2})?|border(?:-[trbl])?|text|leading|tracking|translate-x|translate-y)";
 const RULES = [
   [new RegExp(`(?<![\\w-])-?(?:[a-z-]+:)*${LENGTH}-\\[[^\\]]*\\d[^\\]]*\\]`, "g"), "an arbitrary length: use a spacing step or a token"],

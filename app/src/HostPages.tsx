@@ -13,8 +13,7 @@ import add from "../assets/icons/add-line.svg";
 import edit from "../assets/icons/edit-line.svg";
 import {
   ago, Brand, Button, Chevron, CountBadge, HostMark, Icon, Kubai, KubaiTaps, linkText, nav, Page, Row, RouteIcon, routeAddress, routeTitle, tapCounter,
-  routeTypeText, Section, Spinner, StatusDot,
-} from "./ui";
+  routeTypeText, Section, Spinner, StatusDot, steps } from "./ui";
 
 const date = (ms: number) => new Date(ms).toLocaleDateString([], { year: "numeric", month: "short", day: "numeric" });
 
@@ -35,9 +34,9 @@ function MoveButtons(props: { onMove: (by: number) => void; label: string }) {
 function LinkLine(props: { id: string; center?: boolean }) {
   const h = () => hostById(props.id)!;
   return (
-    <View class={`flex-row items-center gap-1.5 ${props.center ? "justify-center" : ""}`}>
+    <View class={`flex-row items-center gap-2 ${props.center ? "justify-center" : ""}`}>
       <StatusDot status={links()[props.id]?.status ?? "connecting"} />
-      <Text class={`line-clamp-1 ${props.center ? "text-[15px]" : "text-[13px]"} text-muted-foreground`}>{linkText(h(), links()[props.id])}</Text>
+      <Text class={`line-clamp-1 ${props.center ? "text-subheadline" : "text-footnote"} text-muted-foreground`}>{linkText(h(), links()[props.id])}</Text>
     </View>
   );
 }
@@ -81,8 +80,8 @@ export function Hosts() {
                 <KubaiTaps.Provider value={taps}>
                   <HostMark kind={h().kind} />
                 </KubaiTaps.Provider>
-                <View class="flex-1 gap-0.5">
-                  <Text class="line-clamp-1 text-[17px] text-foreground">{hostName(h())}</Text>
+                <View class="flex-1 ">
+                  <Text class="line-clamp-1 text-body text-foreground">{hostName(h())}</Text>
                   <LinkLine id={h().id} />
                 </View>
                 <If when={editing()} else={<If when={waiting(h().id) > 0}><CountBadge n={waiting(h().id)} /></If>}>
@@ -150,24 +149,24 @@ export function HostDetail(props: { id: string }) {
         <Page title="" testID="host-detail">
           <Scroll class="flex-1" contentClass="gap-4 pb-10">
             <View class="items-center gap-1 px-5 pb-2">
-              <HostMark kind={host().kind} size={64} />
-              <View role="button" testID="rename-host" accessibilityLabel={t("field.name")} onPress={() => void rename()} class="mt-2 flex-row items-center gap-1.5 active:opacity-60">
-                <Text class="text-[22px] font-bold text-foreground">{hostName(host())}</Text>
+              <HostMark kind={host().kind} large />
+              <View role="button" testID="rename-host" accessibilityLabel={t("field.name")} onPress={() => void rename()} class="mt-2 flex-row items-center gap-2 active:opacity-60">
+                <Text class="text-title-2 font-bold text-foreground">{hostName(host())}</Text>
                 <Icon src={edit} class="h-4 w-4 tint-muted-foreground" />
               </View>
               <LinkLine id={props.id} center />
               <If when={links()[props.id]?.error === "revoked"}>
-                <Text class="pt-2 text-center text-[13px] text-destructive">{t("err.revoked")}</Text>
+                <Text class="pt-2 text-center text-footnote text-destructive">{t("err.revoked")}</Text>
                 <Button small label={t("pair.again")} onPress={() => nav.push({ name: "add" })} testID="pair-again" />
               </If>
               <If when={links()[props.id]?.error === "identity"}>
-                <Text class="pt-2 text-center text-[13px] text-destructive">{`${t("err.identity_title")}. ${t("err.identity_body")}`}</Text>
+                <Text class="pt-2 text-center text-footnote text-destructive">{`${t("err.identity_title")}. ${t("err.identity_body")}`}</Text>
               </If>
             </View>
             <View class="flex-row items-center px-9 pt-2">
-              <Text class="flex-1 text-[20px] font-semibold text-foreground">{t("detail.routes")}</Text>
+              <Text class="flex-1 text-title-3 font-semibold text-foreground">{t("detail.routes")}</Text>
               <If when={host().routes.length > 1}>
-                <Text role="button" testID="edit-routes" onPress={() => ordering.set(!ordering())} class="text-[13px] font-semibold text-foreground active:opacity-60">
+                <Text role="button" testID="edit-routes" onPress={() => ordering.set(!ordering())} class="text-footnote font-semibold text-foreground active:opacity-60">
                   {ordering() ? t("hosts.done") : t("detail.edit_order")}
                 </Text>
               </If>
@@ -186,7 +185,7 @@ export function HostDetail(props: { id: string }) {
                           mono
                           left={<View class="h-9 w-9 items-center justify-center"><RouteIcon route={r()} /></View>}
                           right={
-                            <If when={ordering()} else={<Text class={`text-[15px] ${STATE_CLASS[routeState(props.id, r())]}`}>{t(`rstate.${routeState(props.id, r())}`)}</Text>}>
+                            <If when={ordering()} else={<Text class={`text-subheadline ${STATE_CLASS[routeState(props.id, r())]}`}>{t(`rstate.${routeState(props.id, r())}`)}</Text>}>
                               <MoveButtons label={r().url} onMove={(by) => moveRoute(props.id, r().url, by)} />
                             </If>
                           }
@@ -200,7 +199,7 @@ export function HostDetail(props: { id: string }) {
                 );
               }}
             </Each>
-            <Text class="px-9 text-[13px] text-muted-foreground">{t("detail.routes_help")}</Text>
+            <Text class="px-9 text-footnote text-muted-foreground">{t("detail.routes_help")}</Text>
             <If when={(host().agents ?? []).length > 0}>
               <Section title={t("detail.agents")}>
                 <Each of={host().agents ?? []}>
@@ -253,9 +252,9 @@ export function RouteDetail(props: { host: string; url: string }) {
         <Page title={routeTitle(route())} testID="route-detail">
           <Scroll class="flex-1" contentClass="gap-4 pb-10 pt-2">
             <Section>
-              <Row title={t("field.address")} right={<Text class="font-mono text-[13px] text-muted-foreground">{routeAddress(route().url)}</Text>} />
+              <Row title={t("field.address")} right={<Text class="font-mono text-footnote text-muted-foreground">{routeAddress(route().url)}</Text>} />
               <Row title={t("field.route_type")} value={route().label && route().label !== "This computer" ? `${routeTypeText(route().type)} · ${route().label}` : routeTypeText(route().type)} />
-              <Row title={t("field.status")} right={<Text testID="route-state" class={`text-[17px] ${STATE_CLASS[routeState(props.host, route())]}`}>{t(`rstate.${routeState(props.host, route())}`)}</Text>} last={!last()} />
+              <Row title={t("field.status")} right={<Text testID="route-state" class={`text-body ${STATE_CLASS[routeState(props.host, route())]}`}>{t(`rstate.${routeState(props.host, route())}`)}</Text>} last={!last()} />
               <If when={last()}>
                 <Row title={t("field.last_connected")} value={lastText(last()!)} last />
               </If>
@@ -269,14 +268,14 @@ export function RouteDetail(props: { host: string; url: string }) {
             <Section footer={t("route.off_help")}>
               <Row
                 title={t("route.test")}
-                left={<Kubai name="radar" size={24} />}
+                left={<Kubai name="radar" size={steps(6)} />}
                 right={<If when={testing()}><Spinner /></If>}
                 onPress={testing() ? undefined : () => void test()}
                 testID="test-route"
               />
               <Row
                 title={route().off ? t("route.turn_on") : t("route.turn_off")}
-                left={<Kubai name="ban" size={24} />}
+                left={<Kubai name="ban" size={steps(6)} />}
                 onPress={() => {
                   const off = !route().off;
                   setRouteOff(props.host, props.url, off);

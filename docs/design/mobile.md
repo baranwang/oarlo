@@ -140,6 +140,9 @@ Oarlo 手机端（iPhone 优先，iOS 27 Liquid Glass）。名词见 [glossary.m
 
 ## 5. 视觉规则（v2）
 
+- **所有尺寸都是 token，落在 4 的网格上**（和桌面端同一条，`node scripts/check-tokens.mjs` 两边都查）：间距和尺寸用 Tailwind 间距刻度（1 步 = 4），不用半步、不写任意值；字号用 `app/nsh.json` 里的 iOS 字号 token，行高都是 4 的倍数：`text-large-title` 34/40、`text-title-1` 28/36、`text-title-2` 22/28、`text-title-3` 20/24、`text-body` 17/24、`text-callout` 16/20、`text-subheadline` 15/20、`text-label` 14/20、`text-footnote` 13/16、`text-caption` 12/16；圆角用 Tailwind 的档位（卡片 `rounded-3xl` 24、弹层 `rounded-4xl` 32）。代码里传数字的尺寸写成 `steps(n)`。
+- 列表行：上下各 3 步，至少 12 步高；单行（`text-body`）48，标题加一行说明（`text-footnote`）64。
+
 - 黑白为主：主操作是 `primary` 墨色胶囊按钮。蓝色 `live` 只用于运行中提示和停止按钮；琥珀色 `attention` 只用于待处理的小圆点、数字和类型小字，不做整块底色。
 - 玻璃只用在悬浮的部件上：导航按钮、输入框、请求卡片、横幅。内容区是平的。
 - 只用 iOS 文字样式，最小 13pt。中文用苹方（PingFang SC），代码用 JetBrains Mono。
