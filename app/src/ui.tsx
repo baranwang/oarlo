@@ -1,7 +1,7 @@
 // Shared pieces of the phone UI, after the Figma "Mobile" components (docs/design/mobile.md §5):
 // ink pill buttons, inset cards on `secondary`, glass buttons for navigation, Kubai identity
 // icons, brand marks for agents and networks, Remix icons for controls. Colors are tokens only.
-import { Image, nativeComponent, signal, Text, untracked, View } from "nsh";
+import { Image, nativeComponent, platform, signal, Text, untracked, View } from "nsh";
 import { Scanner } from "oarlo-app";
 import { createNavStack, NavPage } from "nsh/base";
 import { t } from "nsh/i18n";
@@ -158,18 +158,21 @@ export function GlassButton(props: { onPress: () => void; label: string; testID?
       testID={props.testID}
       accessibilityLabel={props.label}
       onPress={props.onPress}
-      class="h-11 w-11 items-center justify-center rounded-full active:opacity-60"
-      style={{ glassEffect: "regular", backdropFilter: "blur(24px)" }}
+      class={`h-11 w-11 items-center justify-center rounded-full active:opacity-60 ${IOS ? "" : "bg-secondary"}`}
+      style={IOS ? { glassEffect: "regular" } : undefined}
     >
       {props.children}
     </View>
   );
 }
 
+/** The drawn header's back button (the web build), on pages with one below them. */
 export const BackButton = () => (
-  <GlassButton label={t("nav.back")} onPress={() => nav.pop()} testID="back">
-    <Icon src={back} class="h-6 w-6 tint-foreground" />
-  </GlassButton>
+  <If when={nav.routes().length > 1}>
+    <GlassButton label={t("nav.back")} onPress={() => nav.pop()} testID="back">
+      <Icon src={back} class="h-6 w-6 tint-foreground" />
+    </GlassButton>
+  </If>
 );
 
 /**
@@ -225,6 +228,9 @@ export function Page(props: { title: string; subtitle?: string; actions?: Header
   );
 }
 
+/** iOS draws the system's glass (glassEffect); Android and the web take Material 3's filled containers instead. */
+export const IOS = platform.os === "ios";
+
 /** Whether this host draws the system's buttons (app/ext/oarlo-app: UIKit's, on iOS 26's glass). */
 const NATIVE = (() => {
   try {
@@ -239,9 +245,10 @@ const NativeButton = nativeComponent<{ title: string; kind: string; size: string
 });
 
 /**
- * Buttons: `primary` (ink, one per surface), bordered (default), `plain` (text link), `danger`;
- * `small` is the in-card size; `loading` shows a spinner and does nothing. On iOS they are UIKit's
- * (prominent glass, glass, plain, glass in red); elsewhere the app draws them as pills.
+ * Buttons: `primary` (ink, one per surface), the default, `plain` (text link), `danger`; `small` is
+ * the in-card size; `loading` shows a spinner and does nothing. On iOS they are UIKit's (prominent
+ * glass, glass, plain, glass in red); on Android and the web, Material 3's (filled, filled tonal,
+ * text, error).
  */
 export function Button(props: {
   label: string;
@@ -269,16 +276,24 @@ export function Button(props: {
         class={props.small ? "" : "self-stretch"}
       />
     );
+  // Material 3's common buttons (Android, and the web build): filled for the primary one, outlined for
+  // the others (they sit on cards as often as on the page, where a tonal fill would vanish), text for
+  // `plain`, the error role for `danger`; 40 (small) or 56 tall, fully rounded, the label in 14 or 16
+  // medium. Disabled: the on-surface color at 10% and 40%.
   const box = () =>
-    props.plain
-      ? ""
-      : props.primary
-        ? off()
-          ? "bg-secondary"
-          : "bg-primary"
-        : `border ${props.danger ? "border-destructive" : "border-border"}`;
+    off() && !props.plain
+      ? props.primary
+        ? "bg-foreground/10"
+        : "border border-foreground/10"
+      : props.plain
+        ? ""
+        : props.primary
+          ? "bg-primary"
+          : props.danger
+            ? "border border-destructive"
+            : "border border-border";
   const text = () =>
-    props.primary ? (off() ? "text-muted-foreground" : "text-primary-foreground") : props.danger ? "text-destructive" : "text-foreground";
+    off() ? "text-foreground/40" : props.primary ? "text-primary-foreground" : props.danger ? "text-destructive" : "text-foreground";
   return (
     <View
       role="button"
@@ -286,12 +301,12 @@ export function Button(props: {
       accessibilityLabel={props.label}
       accessibilityState={{ disabled: !!off() }}
       onPress={() => !off() && props.onPress()}
-      class={`flex-row items-center justify-center gap-2 rounded-full ${props.small ? "h-9 px-5" : "h-12 px-5"} active:opacity-60 ${box()} ${props.disabled && !props.primary ? "opacity-40" : ""}`}
+      class={`flex-row items-center justify-center gap-2 rounded-full active:opacity-90 ${props.small ? "h-10" : "h-14"} ${props.plain ? "px-3" : props.small ? "px-4" : "px-6"} ${box()}`}
     >
       <If when={props.loading}>
         <Spinner class="h-4 w-4 tint-muted-foreground" />
       </If>
-      <Text class={`${props.small ? "text-subheadline" : "text-body font-semibold"} ${text()}`}>{props.label}</Text>
+      <Text class={`font-medium ${props.small ? "text-label" : "text-callout"} ${text()}`}>{props.label}</Text>
     </View>
   );
 }

@@ -141,6 +141,9 @@ Oarlo 手机端（iPhone 优先，iOS 27 Liquid Glass）。名词见 [glossary.m
 ## 5. 视觉规则（v2）
 
 - **所有尺寸都是 token，落在 4 的网格上**（和桌面端同一条，`node scripts/check-tokens.mjs` 两边都查）：间距和尺寸用 Tailwind 间距刻度（1 步 = 4），不用半步、不写任意值；字号用 `app/nsh.json` 里的 iOS 字号 token，行高都是 4 的倍数：`text-large-title` 34/40、`text-title-1` 28/36、`text-title-2` 22/28、`text-title-3` 20/24、`text-body` 17/24、`text-callout` 16/20、`text-subheadline` 15/20、`text-label` 14/20、`text-footnote` 13/16、`text-caption` 12/16；圆角用 Tailwind 的档位（卡片 `rounded-3xl` 24、弹层 `rounded-4xl` 32）。代码里传数字的尺寸写成 `steps(n)`。
+- **各平台用各自的控件**（2026-12-17）：
+  - iOS：页头、大标题、返回按钮和导航栏按钮交给 UIKit（`NavPage` 的 `headerLargeTitle`、`ios.headerRightItems`）；按钮是 UIKit 的 `UIButton`（`app/ext/oarlo-app`：主操作 prominent glass，其他 glass，文字按钮 plain，危险操作红字玻璃）；输入栏等浮层用系统的 Liquid Glass（`glassEffect`）。
+  - Android（和网页版）：导航栏用 NSH 的原生 toolbar；按钮按 Material 3 画：主操作 filled、其他 outlined、文字按钮 text、危险操作用 error 色描边，高 40 / 56、全圆角、标签 14 / 16 medium；浮层用 M3 的实色容器，不用玻璃。NSH 的安卓包不经 Gradle、Activity 不是 Material 主题，用不了 `MaterialButton`。还没在安卓设备上验证。
 - 列表行：上下各 3 步，至少 12 步高；单行（`text-body`）48，标题加一行说明（`text-footnote`）64。
 
 - 黑白为主：主操作是 `primary` 墨色胶囊按钮。蓝色 `live` 只用于运行中提示和停止按钮；琥珀色 `attention` 只用于待处理的小圆点、数字和类型小字，不做整块底色。

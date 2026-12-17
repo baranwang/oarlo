@@ -7,7 +7,7 @@ import { answer, answeredOnHost, chatKey, chats, hostById, hostName, type Item, 
 import arrowUp from "../assets/icons/arrow-up-line.svg";
 import stopIcon from "../assets/icons/stop-fill.svg";
 import closeIcon from "../assets/icons/close-line.svg";
-import { agentName, Button, describe, Icon, Kubai, Page, permissionTitle, requestIcon, shortPath, toolIcon, steps } from "./ui";
+import { agentName, Button, describe, Icon, Kubai, Page, permissionTitle, requestIcon, shortPath, toolIcon, steps, IOS } from "./ui";
 
 function Bubble(props: { item: Item; fromHostLabel: boolean }) {
   const i = () => props.item;
@@ -225,8 +225,8 @@ export function Chat(props: { host: string; id: string }) {
             }}
           </Each>
           <If when={error()}>{(e) => <Text class="text-footnote text-destructive">{e()}</Text>}</If>
-          {/* The system's glass (iOS 26), a blur where there is none. */}
-          <View class="flex-row items-end gap-2 rounded-3xl py-2 pl-4 pr-2" style={{ glassEffect: "regular", backdropFilter: "blur(24px)" }}>
+          {/* iOS: the system's glass. Android and the web: Material 3's filled container. */}
+          <View class={`flex-row items-end gap-2 rounded-3xl py-2 pl-4 pr-2 ${IOS ? "" : "bg-secondary"}`} style={IOS ? { glassEffect: "regular" } : undefined}>
             <Input
               testID="composer"
               value={draft()}
