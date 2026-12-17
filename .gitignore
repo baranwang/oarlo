@@ -1,2 +1,8 @@
 /target/
 .DS_Store
+.claude/launch.json
+
+# scripts/kubai-canvas.mjs --compare
+desktop/test/kubai-ref/
+desktop/test/kubai-compare.tsx
+desktop/test/kubai-compare.test.tsx

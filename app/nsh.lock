@@ -2,10 +2,10 @@
   "version": 2,
   "packages": [
     {
-      "name": "oarlo-native",
+      "name": "oarlo-app",
       "version": "0.1.0",
-      "path": "ext/oarlo-native",
-      "module": "oarlo-native"
+      "path": "ext/oarlo-app",
+      "module": "oarlo-app"
     }
   ]
 }
