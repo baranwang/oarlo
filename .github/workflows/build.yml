@@ -50,11 +50,13 @@ jobs:
           echo "$IOS_PROFILE" | base64 --decode > "$RUNNER_TEMP/app.mobileprovision"
       - name: Package
         working-directory: app
-        run: nsh package --target ios --sign "${{ vars.IOS_SIGN_IDENTITY }}" --profile "$RUNNER_TEMP/app.mobileprovision" --app-version "${{ inputs.store_version }}" --build "$BUILD"
+        run: nsh package --target ios --sign "${{ vars.IOS_SIGN_IDENTITY }}" --profile "$RUNNER_TEMP/app.mobileprovision" --app-version "${{ inputs.store_version }}" --build "$BUILD" -o "$RUNNER_TEMP/out"
+      - name: Icon Composer icon
+        run: scripts/app-icon.sh "$RUNNER_TEMP/out/Oarlo.app" "${{ vars.IOS_SIGN_IDENTITY }}"
       - name: TestFlight (beta) or App Review (release)
         working-directory: app
         run: |
-          ipa=$(ls .nsh/out/*.ipa)
+          ipa="$RUNNER_TEMP/out/Oarlo.ipa"
           if [ "${{ inputs.channel }}" = release ]; then
             nsh publish ios "$ipa" --submit --release phased
           else
@@ -77,7 +79,7 @@ jobs:
         working-directory: desktop
         run: nsh package --target macos --arch universal --sign "${{ vars.MAC_SIGN_IDENTITY }}" --app-version "$VERSION" --build "$BUILD" -o "$RUNNER_TEMP/out"
       - name: Icon Composer icon
-        run: scripts/macos-icon.sh "$RUNNER_TEMP/out/Oarlo.app" "${{ vars.MAC_SIGN_IDENTITY }}"
+        run: scripts/app-icon.sh "$RUNNER_TEMP/out/Oarlo.app" "${{ vars.MAC_SIGN_IDENTITY }}"
       - name: Notarize
         run: |
           cd "$RUNNER_TEMP/out"

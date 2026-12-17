@@ -48,7 +48,7 @@
   - 留白：四周至少留「o」高度的一半。最小尺寸：字标宽 80 px，符号 24 px。
   - `Logo/App icon`：设计稿里的静态 App 图标，四种外观 Light、Dark、Tinted、Clear Light / Dark。手机首次使用页的 `AppMark` 用它。
   - `Logo/Menu bar`：菜单栏模板图标（16 pt，单色）。Off 50% 透明；Waiting 圈是空心；Online 圈填实；Problem 右下角一个实心小点，周围留空隙。
-  - 正式的 iOS 和 macOS 图标是 [`icon/Oarlo.icon`](icon/Oarlo.icon)（Icon Composer 格式）：桨和圈两个 Liquid Glass 图层，浅色背景 `cyan-600`，深色背景 `zinc-900`，图层颜色都是 Tailwind 值。各模式的渲染在 [`icon/previews`](icon/previews)，用 `icon/make.py` 重新生成。实施时把它加进 Xcode 工程（或 NSH 的对应位置）即可。
+  - 正式的 iOS 和 macOS 图标是 [`icon/Oarlo.icon`](icon/Oarlo.icon)（Icon Composer 格式）：桨和圈两个 Liquid Glass 图层，浅色背景 `cyan-600`，深色背景 `zinc-900`，图层颜色都是 Tailwind 值。各模式的渲染在 [`icon/previews`](icon/previews)，用 `icon/make.py` 重新生成。NSH 0.9 只认一张 PNG，所以打包后由 `scripts/app-icon.sh` 用 `actool` 把它编译进 App（`Assets.car`）、重新签名，iOS 和 macOS 都是；`nsh run` 的 Dock 用 `icon/export-macos.sh` 让系统渲染出的 `desktop/assets/appicon-macos.png`。Android、Windows、Linux 和网页仍用满幅的 `assets/appicon.png`。
 - **资源**：`assets/` 里是从设计源导出的 SVG（logo、菜单栏模板图标、Kubai 明暗两套、品牌图标），`python3 assets/build.py` 重新生成。
 - **字体**：手机用 iOS 文字样式（SF Pro，中文苹方），桌面用 Inter（参考 my0 UI Kit），代码用 JetBrains Mono。
 - **多语言**：界面文案按多语言准备，中英对照写在各页文档里，改措辞时两种语言一起改。
