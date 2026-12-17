@@ -2,7 +2,7 @@
 # The macOS PNG of Oarlo.icon for what can't read an .icon: `nsh run` (the Dock in development) and
 # nsh's AppIcon.icns. Rendered by macOS itself, as the Dock draws the packaged app: actool compiles
 # the icon into a bare bundle and NSWorkspace draws it at 1024 (the artwork on Apple's 824 grid).
-# Packaged apps show Oarlo.icon itself (scripts/macos-icon.sh).
+# Packaged apps show Oarlo.icon itself (scripts/app-icon.sh).
 # Run from the repository root: docs/design/icon/export-macos.sh
 set -euo pipefail
 tmp=$(mktemp -d)

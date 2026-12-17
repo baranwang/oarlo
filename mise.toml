@@ -12,7 +12,7 @@ run = "nsh run desktop"
 
 [tasks.package-desktop]
 description = "Package the desktop app for macOS (signed ad hoc) into target/package, with the Icon Composer icon"
-run = ["nsh package desktop/App.tsx --target macos --out target/package", "scripts/macos-icon.sh target/package/Oarlo.app"]
+run = ["nsh package desktop/App.tsx --target macos --out target/package", "scripts/app-icon.sh target/package/Oarlo.app"]
 
 [tasks.app]
 description = "Run the phone app on the iOS simulator"
