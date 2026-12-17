@@ -76,6 +76,8 @@ jobs:
       - name: Package (Developer ID, both processors)
         working-directory: desktop
         run: nsh package --target macos --arch universal --sign "${{ vars.MAC_SIGN_IDENTITY }}" --app-version "$VERSION" --build "$BUILD" -o "$RUNNER_TEMP/out"
+      - name: Icon Composer icon
+        run: scripts/macos-icon.sh "$RUNNER_TEMP/out/Oarlo.app" "${{ vars.MAC_SIGN_IDENTITY }}"
       - name: Notarize
         run: |
           cd "$RUNNER_TEMP/out"

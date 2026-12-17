@@ -115,7 +115,11 @@
       }
     }
   },
-  "icon": "assets/appicon.png",
+  "icon": {
+    "macos": "assets/appicon-macos.png",
+    "windows": "assets/appicon.png",
+    "linux": "assets/appicon.png"
+  },
   "tailwind": {
     "fontSize": {
       "tiny": [
