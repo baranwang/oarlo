@@ -315,7 +315,7 @@ export const Divider = (props: { left: number }) => <View class="absolute bottom
 
 /**
  * A list row as the Route, Device and Agent rows draw it: 14 in, a 24 tile, 10 gap, then the
- * line (9 above and below, 14 to the right) with a hairline from 48. Hovering the row plays the
+ * line (every row 48 tall, one line or two, as form rows; 14 to the right) with a hairline from 48. Hovering the row plays the
  * tile's icon (`icon(hovered)`).
  */
 export function ListRow(props: {
@@ -341,7 +341,7 @@ export function ListRow(props: {
     >
       <View class="flex-row items-center gap-2.5 pl-3.5">
         <Tile size={24}>{props.icon(hovered())}</Tile>
-        <View class={`min-h-9 flex-1 flex-row items-center py-[9px] pr-3.5 ${props.gap === 10 ? "gap-2.5" : "gap-2"}`}>{props.children}</View>
+        <View class={`min-h-12 flex-1 flex-row items-center py-[7px] pr-3.5 ${props.gap === 10 ? "gap-2.5" : "gap-2"}`}>{props.children}</View>
       </View>
       {props.below}
       <If when={!props.last}>
