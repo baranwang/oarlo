@@ -10,8 +10,7 @@ import { setLocale, t } from "nsh/i18n";
 import { act, finishSetup, problems, request, serviceOn, setupDone, state, type Device } from "./state";
 import {
   AgentTile, Brand, Button, Chevron, Dot, DeviceIcon, deviceLine, day, FormRow, Group, GroupHeader, HostIcon, Icon, isTablet,
-  Kubai, Link, ListRow, MONO, PageHeader, Popup, ProblemRow, SheetDim, SheetWindow, problemText, routeAddress, routeName, routeTitle, Tile, Toggle,
-} from "./ui";
+  Kubai, Link, ListRow, MONO, PageHeader, Popup, ProblemRow, SheetDim, SheetWindow, problemText, routeAddress, routeName, routeTitle, Tile, Toggle, steps } from "./ui";
 import { page, pairingSheet, type PageName } from "./windows";
 import { PairPanel } from "./PairPanel";
 import { RoutesPage, RouteRows } from "./Routes";
@@ -59,15 +58,15 @@ function SidebarItem(props: { id: PageName; icon: KubaiName }) {
       onPress={() => page.set(props.id)}
       onMouseEnter={() => hovered.set(true)}
       onMouseLeave={() => hovered.set(false)}
-      class={`h-[30px] flex-row items-center gap-2 rounded-lg px-2 ${selected() ? "bg-fill-selected" : ""}`}
+      class={`h-8 flex-row items-center gap-2 rounded-lg px-2 ${selected() ? "bg-fill-selected" : ""}`}
     >
-      <Tile size={20}>
-        <Kubai name={props.icon} size={24} hover={hovered()} />
+      <Tile size={steps(5)}>
+        <Kubai name={props.icon} size={steps(6)} hover={hovered()} />
       </Tile>
-      <Text class="flex-1 text-[13px] leading-[18px] text-foreground">{t(`nav.${props.id}`)}</Text>
+      <Text class="flex-1 text-body text-foreground">{t(`nav.${props.id}`)}</Text>
       <If when={props.id === "routes" && routeProblems() > 0}>
-        <View class="h-4 min-w-4 items-center justify-center rounded-lg bg-destructive px-[5px]">
-          <Text class="text-[11px] leading-[14px] font-semibold text-white">{routeProblems()}</Text>
+        <View class="h-4 min-w-4 items-center justify-center rounded-lg bg-destructive px-1">
+          <Text class="text-caption font-semibold text-white">{routeProblems()}</Text>
         </View>
       </If>
     </View>
@@ -79,27 +78,27 @@ function Sidebar() {
   const hostHover = signal(false);
   return (
     <View
-      class="w-[215px] gap-0.5 border-edge bg-sidebar px-4 pb-3 pt-5"
+      class="w-54 border-edge bg-sidebar px-4 pb-3 pt-5"
       // One device pixel along its edge: 0.5 on a Retina screen.
       style={{ borderRightWidth: 1 / pixelRatio() }}
       desktop={{ windowDrag: true }}
     >
       {/* The system's traffic lights sit here (titleBar.controlsOffset in windows.ts), then 18. */}
-      <View class="h-[18px]" />
-      <View class="h-[18px]" />
-      <View onMouseEnter={() => hostHover.set(true)} onMouseLeave={() => hostHover.set(false)} class="flex-row items-center gap-2.5 px-1.5 py-1">
-        <Tile size={32}>
-          <HostIcon kind={st()?.status?.host.kind} size={36} hover={hostHover()} />
+      <View class="h-5" />
+      <View class="h-5" />
+      <View onMouseEnter={() => hostHover.set(true)} onMouseLeave={() => hostHover.set(false)} class="flex-row items-center gap-2 px-2 py-1">
+        <Tile size={steps(8)}>
+          <HostIcon kind={st()?.status?.host.kind} size={steps(9)} hover={hostHover()} />
         </Tile>
         <View class="flex-1 gap-px">
-          <Text class="line-clamp-1 text-[13px] leading-[18px] font-semibold text-foreground">{st()?.status?.host.name ?? "Oarlo"}</Text>
-          <View class="flex-row items-center gap-[5px]">
+          <Text class="line-clamp-1 text-body font-semibold text-foreground">{st()?.status?.host.name ?? "Oarlo"}</Text>
+          <View class="flex-row items-center gap-1">
             <Dot tone={serviceOn() ? "success" : "idle"} />
-            <Text class="text-[11px] leading-[14px] text-text-secondary">{serviceOn() ? t("service.running_short") : t("service.off")}</Text>
+            <Text class="text-caption text-text-secondary">{serviceOn() ? t("service.running_short") : t("service.off")}</Text>
           </View>
         </View>
       </View>
-      <View class="h-2.5" />
+      <View class="h-3" />
       <Each of={NAV}>
         {(group, i) => (
           <>
@@ -116,7 +115,7 @@ function Sidebar() {
 
 /** A page's scrolling body: 24 in, 2 above, 24 below, 6 between blocks. */
 const Body = (props: { children: any }) => (
-  <Scroll class="flex-1" contentClass="gap-1.5 px-6 pb-6 pt-0.5">
+  <Scroll class="flex-1" contentClass="gap-2 px-6 pb-6">
     {props.children}
   </Scroll>
 );
@@ -134,12 +133,13 @@ const ink = () =>
  * circle) — agents (116×28). The route in use is a solid live line, usable ones dashed, broken ones red.
  */
 function Diagram() {
-  const W = 516;
-  const H = 128;
-  const DEV = { w: 124, h: 40, step: 54 };
-  const ROUTE = { x: 162, w: 112, h: 28, step: 46 };
-  const HOST = { x: 308, y: 30, d: 60 };
-  const AGENT = { x: 400, w: 116, h: 28, step: 46 };
+  // In spacing steps: 129 × 32 (516 × 128).
+  const W = steps(129);
+  const H = steps(32);
+  const DEV = { w: steps(31), h: steps(10), step: steps(14) };
+  const ROUTE = { x: steps(40), w: steps(28), h: steps(7), step: steps(12) };
+  const HOST = { x: steps(77), y: steps(8), d: steps(16) };
+  const AGENT = { x: steps(100), w: steps(29), h: steps(7), step: steps(12) };
   const devices = () => (state()?.devices ?? []).slice(0, 2);
   const routes = () => (state()?.routes ?? []).filter((r) => !r.off).slice(0, 3);
   const agents = () => {
@@ -184,14 +184,14 @@ function Diagram() {
         {(d, i) => (
           <View
             style={{ position: "absolute", left: 0, top: cy(i(), devices().length, DEV.step) - DEV.h / 2, width: DEV.w, height: DEV.h }}
-            class="flex-row items-center gap-[5px] overflow-hidden rounded-[9px] border border-edge bg-surface pl-[7px] pr-1.5"
+            class="flex-row items-center gap-1 overflow-hidden rounded-lg border border-edge bg-surface pl-2 pr-2"
           >
-            <Icon src={isTablet(d()) ? tabletLine : phoneLine} class={`h-3.5 w-3.5 ${d().online ? "tint-foreground" : "tint-text-secondary"}`} />
+            <Icon src={isTablet(d()) ? tabletLine : phoneLine} class={`h-4 w-4 ${d().online ? "tint-foreground" : "tint-text-secondary"}`} />
             <View class="flex-1 gap-px">
-              <Text class={`line-clamp-1 text-[12px] leading-4 ${d().online ? "text-foreground" : "text-text-secondary"}`}>{d().name}</Text>
+              <Text class={`line-clamp-1 text-small ${d().online ? "text-foreground" : "text-text-secondary"}`}>{d().name}</Text>
               <View class="flex-row items-center gap-1">
-                <Dot tone={d().online ? "success" : "idle"} size={5} />
-                <Text class={`text-[10px] leading-[13px] ${d().online ? "text-text-secondary" : "text-text-tertiary"}`}>{d().online ? t("dev.state_online") : t("dev.state_offline")}</Text>
+                <Dot tone={d().online ? "success" : "idle"} size={steps(1)} />
+                <Text class={`text-tiny ${d().online ? "text-text-secondary" : "text-text-tertiary"}`}>{d().online ? t("dev.state_online") : t("dev.state_offline")}</Text>
               </View>
             </View>
           </View>
@@ -201,31 +201,31 @@ function Diagram() {
         {(r, j) => (
           <View
             style={{ position: "absolute", left: ROUTE.x, top: cy(j(), routes().length, ROUTE.step) - ROUTE.h / 2, width: ROUTE.w, height: ROUTE.h }}
-            class={`flex-row items-center gap-1.5 overflow-hidden rounded-[9px] border px-2 ${
+            class={`flex-row items-center gap-2 overflow-hidden rounded-lg border px-2 ${
               r().state === "unreachable" ? "border-destructive bg-destructive-surface" : r().state === "in_use" ? "border-live bg-live-surface" : "border-edge bg-surface"
             }`}
           >
             <Dot tone={r().state === "unreachable" ? "destructive" : r().state === "in_use" ? "live" : "success"} />
-            <Text class="line-clamp-1 text-[12px] leading-4 text-foreground">{routeTitle(r())}</Text>
+            <Text class="line-clamp-1 text-small text-foreground">{routeTitle(r())}</Text>
           </View>
         )}
       </Each>
       <View style={{ position: "absolute", left: HOST.x, top: HOST.y, width: HOST.d, height: HOST.d }} class="items-center justify-center rounded-full bg-contrast">
         <Icon src={macbookLine} class="h-6 w-6 tint-on-contrast" />
       </View>
-      <Text style={{ position: "absolute", left: HOST.x - 40, top: 96, width: HOST.d + 80 }} class="line-clamp-1 text-center text-[11px] leading-[14px] font-semibold text-foreground">
+      <Text style={{ position: "absolute", left: HOST.x - steps(10), top: HOST.y + HOST.d + steps(2), width: HOST.d + steps(20) }} class="line-clamp-1 text-center text-caption font-semibold text-foreground">
         {state()?.status?.host.name ?? ""}
       </Text>
       <Each of={agents()}>
         {(a, k) => (
           <View
             style={{ position: "absolute", left: AGENT.x, top: cy(k(), agents().length, AGENT.step) - AGENT.h / 2, width: AGENT.w, height: AGENT.h }}
-            class="flex-row items-center gap-1.5 overflow-hidden rounded-[9px] border border-edge bg-surface px-2"
+            class="flex-row items-center gap-2 overflow-hidden rounded-lg border border-edge bg-surface px-2"
           >
-            <Tile size={14}>
-              <Brand name={a().brand} size={22} />
+            <Tile size={steps(4)}>
+              <Brand name={a().brand} size={steps(6)} />
             </Tile>
-            <Text class="line-clamp-1 text-[12px] leading-4 text-foreground">{a().name}</Text>
+            <Text class="line-clamp-1 text-small text-foreground">{a().name}</Text>
           </View>
         )}
       </Each>
@@ -245,17 +245,17 @@ function verdict(): string {
 /** Device Row (Window, 147:128): name 13/18, status line 11/14 with its dot; paired date, then a chevron or Revoke. */
 function DeviceRow(props: { d: Device; last: boolean; onPress?: () => void; onRevoke?: () => void }) {
   return (
-    <ListRow testID={`device-${props.d.id}`} label={props.d.name} gap={10} onPress={props.onPress} last={props.last} icon={(h) => <DeviceIcon device={props.d} size={28} hover={h} />}>
-      <View class="gap-0.5">
-        <Text class="line-clamp-1 text-[13px] leading-[18px] text-foreground">{props.d.name}</Text>
-        <View class="flex-row items-center gap-[5px]">
+    <ListRow testID={`device-${props.d.id}`} label={props.d.name} onPress={props.onPress} last={props.last} icon={(h) => <DeviceIcon device={props.d} size={steps(7)} hover={h} />}>
+      <View class="">
+        <Text class="line-clamp-1 text-body text-foreground">{props.d.name}</Text>
+        <View class="flex-row items-center gap-1">
           <Dot tone={props.d.online ? "success" : "idle"} />
-          <Text class="text-[11px] leading-[14px] text-text-secondary">{deviceLine(props.d)}</Text>
+          <Text class="text-caption text-text-secondary">{deviceLine(props.d)}</Text>
         </View>
       </View>
       <View class="flex-1" />
       <If when={props.onRevoke}>
-        <Text class="text-[11px] leading-[14px] text-text-tertiary">{t("dev.paired", { date: day(props.d.paired_at) })}</Text>
+        <Text class="text-caption text-text-tertiary">{t("dev.paired", { date: day(props.d.paired_at) })}</Text>
         <Button label={t("dev.revoke")} onPress={props.onRevoke!} testID={`revoke-${props.d.id}`} />
       </If>
       <If when={props.onPress}>
@@ -270,10 +270,10 @@ function Overview() {
   const devices = () => st()?.devices ?? [];
   return (
     <Body>
-      <View class="rounded-xl bg-fill-hover px-5 pb-[18px] pt-4">
-        <Text testID="verdict" class="text-[20px] leading-[26px] font-semibold text-foreground">{verdict()}</Text>
-        <View class="h-[3px]" />
-        <Text class="text-[12px] leading-4 text-text-secondary">
+      <View class="rounded-xl bg-fill-hover px-5 pb-5 pt-4">
+        <Text testID="verdict" class="text-display font-semibold text-foreground">{verdict()}</Text>
+        <View class="h-1" />
+        <Text class="text-small text-text-secondary">
           {serviceOn() ? t("ov.subtitle", { host: st()?.status?.host.name ?? "", port: st()?.status?.port ?? 7600 }) : t("ov.subtitle_off", { host: st()?.status?.host.name ?? "" })}
         </Text>
         <View class="h-4" />
@@ -281,7 +281,7 @@ function Overview() {
       </View>
       <Each of={problems()}>
         {(p) => (
-          <View class="pt-1.5">
+          <View class="pt-2">
             <ProblemRow
               text={problemText(p())}
               action={p().code === "port_in_use" ? t("service.change_port") : t("common.check_again")}
@@ -333,8 +333,8 @@ function Devices() {
           when={list().length > 0}
           else={
             <View testID="devices-empty" class="items-center gap-3 pt-24">
-              <Kubai name="tablet-smartphone" size={48} />
-              <Text class="text-center text-[13px] leading-[18px] text-text-secondary">{t("dev.empty")}</Text>
+              <Kubai name="tablet-smartphone" size={steps(12)} />
+              <Text class="text-center text-body text-text-secondary">{t("dev.empty")}</Text>
               <Button label={t("menu.pair")} kind="prominent" onPress={() => pairingSheet.set(true)} />
             </View>
           }
@@ -365,21 +365,21 @@ function AgentRow(props: {
   last?: boolean;
 }) {
   return (
-    <ListRow gap={10} last={props.last} label={props.name} icon={() => <AgentTile brand={props.brand} />}>
-      <View class="flex-1 gap-0.5">
-        <View class="flex-row items-center gap-1.5">
-          <Text class="text-[13px] leading-[18px] text-foreground">{props.name}</Text>
+    <ListRow last={props.last} label={props.name} icon={() => <AgentTile brand={props.brand} />}>
+      <View class="flex-1">
+        <View class="flex-row items-center gap-2">
+          <Text class="text-body text-foreground">{props.name}</Text>
           <If when={props.note}>
-            <Text class="text-[11px] leading-[14px] text-text-tertiary">{props.note}</Text>
+            <Text class="text-caption text-text-tertiary">{props.note}</Text>
           </If>
         </View>
         <If when={props.line}>
-          <Text class="text-[11px] leading-[14px] text-text-secondary" style={props.mono ? MONO : undefined}>
+          <Text class="text-caption text-text-secondary" style={props.mono ? MONO : undefined}>
             {props.line}
           </Text>
         </If>
       </View>
-      <Text class={`text-[13px] leading-[18px] ${props.tone === "attention" ? "text-attention-text" : props.tone === "destructive" ? "text-destructive" : "text-text-secondary"}`}>{props.status}</Text>
+      <Text class={`text-body ${props.tone === "attention" ? "text-attention-text" : props.tone === "destructive" ? "text-destructive" : "text-text-secondary"}`}>{props.status}</Text>
       {props.button}
     </ListRow>
   );
@@ -473,12 +473,12 @@ function Agents() {
     <>
       <PageHeader title={t("nav.agents")} />
       <Body>
-        <View class="h-[26px] flex-row items-center gap-[5px] px-1">
+        <View class="h-6 flex-row items-center gap-1 px-1">
           <Dot tone="live" />
-          <Text class="text-[12px] leading-4 text-text-secondary">{t("ag.running", { n: s()?.running ?? 0 })}</Text>
-          <Text class="text-[12px] leading-4 text-text-secondary">·</Text>
+          <Text class="text-small text-text-secondary">{t("ag.running", { n: s()?.running ?? 0 })}</Text>
+          <Text class="text-small text-text-secondary">·</Text>
           <Dot tone="attention" />
-          <Text class={`text-[12px] leading-4 ${(s()?.waiting ?? 0) > 0 ? "text-attention-text" : "text-text-secondary"}`}>{t("ag.waiting", { n: s()?.waiting ?? 0 })}</Text>
+          <Text class={`text-small ${(s()?.waiting ?? 0) > 0 ? "text-attention-text" : "text-text-secondary"}`}>{t("ag.waiting", { n: s()?.waiting ?? 0 })}</Text>
         </View>
         <Group>
           <AgentRows />
@@ -534,17 +534,17 @@ function Activity() {
     return out;
   };
   const time = (e: Entry) => new Date(e.ts * 1000).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit", hour12: false });
-  const head = "text-[11px] leading-[14px] font-medium text-text-tertiary";
-  const cell = "text-[12px] leading-4 text-foreground";
+  const head = "text-caption font-medium text-text-tertiary";
+  const cell = "text-small text-foreground";
   return (
     <>
       <PageHeader title={t("nav.activity")} />
       <Body>
-        <View class="flex-row items-center gap-2 pb-2 pt-0.5">
+        <View class="flex-row items-center gap-2 pb-2">
           <Popup
             label={t("act.device")}
             value={device()}
-            width={100}
+            width={steps(25)}
             items={[{ value: "all", title: t("act.all_devices") }, ...(state()?.devices ?? []).map((d) => ({ value: d.id, title: d.name }))]}
             onChange={(v) => {
               device.set(v);
@@ -554,7 +554,7 @@ function Activity() {
           <Popup
             label={t("act.action")}
             value={action()}
-            width={100}
+            width={steps(25)}
             items={[{ value: "all", title: t("act.all_actions") }, ...ACTIONS.map((a) => ({ value: a, title: t(`act.${a}`) }))]}
             onChange={(v) => {
               action.set(v);
@@ -562,43 +562,43 @@ function Activity() {
             }}
           />
           <View class="flex-1" />
-          <Text class="text-[11px] leading-[14px] text-text-tertiary">{t("act.kept")}</Text>
+          <Text class="text-caption text-text-tertiary">{t("act.kept")}</Text>
         </View>
-        <If when={entries().length > 0} else={<Text testID="activity-empty" class="pt-24 text-center text-[13px] leading-[18px] text-text-secondary">{t("act.empty")}</Text>}>
-          <View class="overflow-hidden rounded-[10px] border border-hairline bg-surface">
-            <View class="h-7 flex-row items-center border-b border-hairline px-3.5">
+        <If when={entries().length > 0} else={<Text testID="activity-empty" class="pt-24 text-center text-body text-text-secondary">{t("act.empty")}</Text>}>
+          <View class="overflow-hidden rounded-xl border border-hairline bg-surface">
+            <View class="h-7 flex-row items-center border-b border-hairline px-4">
               <Text class={`w-12 ${head}`}>{t("act.time")}</Text>
               <Text class={`w-28 ${head}`}>{t("act.device")}</Text>
-              <Text class={`w-[116px] ${head}`}>{t("act.action")}</Text>
-              <Text class={`w-[102px] ${head}`}>{t("act.session")}</Text>
+              <Text class={`w-29 ${head}`}>{t("act.action")}</Text>
+              <Text class={`w-26 ${head}`}>{t("act.session")}</Text>
               <Text class={`flex-1 ${head}`}>{t("act.details")}</Text>
             </View>
             <Each of={groups()}>
               {(g) => (
                 <>
-                  <View class="h-6 justify-center bg-fill-hover px-3.5">
-                    <Text class="text-[11px] leading-[14px] font-medium text-text-secondary">{g().day}</Text>
+                  <View class="h-6 justify-center bg-fill-hover px-4">
+                    <Text class="text-caption font-medium text-text-secondary">{g().day}</Text>
                   </View>
                   <Each of={g().items}>
                     {(e, i) => (
-                      <View class="h-9 flex-row items-center px-3.5">
-                        <Text class="w-12 text-[12px] leading-4 text-text-tertiary" style={MONO}>
+                      <View class="h-9 flex-row items-center px-4">
+                        <Text class="w-12 text-small text-text-tertiary" style={MONO}>
                           {time(e())}
                         </Text>
-                        <View class="w-28 flex-row items-center gap-[5px] overflow-hidden">
-                          <Icon src={/ipad|tablet|平板/i.test(e().device_name) ? tabletLine : phoneLine} class="h-[13px] w-[13px] tint-text-secondary" />
+                        <View class="w-28 flex-row items-center gap-1 overflow-hidden">
+                          <Icon src={/ipad|tablet|平板/i.test(e().device_name) ? tabletLine : phoneLine} class="h-3 w-3 tint-text-secondary" />
                           <Text class={`line-clamp-1 flex-1 ${cell}`}>{e().device_name}</Text>
                         </View>
-                        <View class="w-[116px] flex-row items-center gap-[5px]">
-                          <Icon src={ACTION_ICON[e().action] ?? allowedIcon} class="h-3.5 w-3.5 tint-text-secondary" />
+                        <View class="w-29 flex-row items-center gap-1">
+                          <Icon src={ACTION_ICON[e().action] ?? allowedIcon} class="h-4 w-4 tint-text-secondary" />
                           <Text class={cell}>{t(`act.${e().action}` as "act.allowed")}</Text>
                         </View>
-                        <Text class={`line-clamp-1 w-[102px] pr-2 ${cell}`}>{e().session || "—"}</Text>
-                        <Text class="line-clamp-1 flex-1 text-[12px] leading-4 text-text-secondary" style={MONO}>
+                        <Text class={`line-clamp-1 w-26 pr-2 ${cell}`}>{e().session || "—"}</Text>
+                        <Text class="line-clamp-1 flex-1 text-small text-text-secondary" style={MONO}>
                           {(e().action === "connected" ? routeName(e().detail) : e().detail) || "—"}
                         </Text>
                         <If when={i() < g().items.length - 1}>
-                          <View class="absolute bottom-0 left-3.5 right-0 h-px bg-hairline" />
+                          <View class="absolute bottom-0 left-4 right-0 h-px bg-hairline" />
                         </If>
                       </View>
                     )}
@@ -694,7 +694,7 @@ function General() {
                 onSubmit={() => void savePort()}
                 onBlur={() => void savePort()}
                 keyboardType="number-pad"
-                class="h-6 w-[74px] rounded-[6px] border border-edge bg-surface px-2 text-right text-[13px] text-foreground"
+                class="h-6 w-18 rounded-lg border border-edge bg-surface px-2 text-right text-body text-foreground"
               />
             }
           />
@@ -735,16 +735,16 @@ function General() {
 /** A step: a 22 marker at 14,10; the title (13/18) and detail (11/14) at 48; its content below while current. */
 function Step(props: { n: number; title: string; detail?: string; done: boolean; current: boolean; children?: any; last?: boolean }) {
   return (
-    <View class="flex-row gap-3 px-3.5 py-2.5">
-      <View class={`h-[22px] w-[22px] items-center justify-center rounded-full ${props.done ? "bg-control" : props.current ? "border-[1.5px] border-control" : "border-[1.5px] border-edge"}`}>
-        <If when={props.done} else={<Text class={`text-[12px] leading-4 font-medium ${props.current ? "text-control" : "text-text-tertiary"}`}>{props.n}</Text>}>
-          <Image src={checkIcon} class="h-3.5 w-3.5 tint-white" />
+    <View class="flex-row gap-3 px-4 py-3">
+      <View class={`h-6 w-6 items-center justify-center rounded-full ${props.done ? "bg-control" : props.current ? "border-2 border-control" : "border-2 border-edge"}`}>
+        <If when={props.done} else={<Text class={`text-small font-medium ${props.current ? "text-control" : "text-text-tertiary"}`}>{props.n}</Text>}>
+          <Image src={checkIcon} class="h-4 w-4 tint-white" />
         </If>
       </View>
       <View class="flex-1">
-        <Text class={`pt-0.5 text-[13px] leading-[18px] ${props.done || props.current ? "font-medium text-foreground" : "text-text-tertiary"}`}>{props.title}</Text>
+        <Text class={` text-body ${props.done || props.current ? "font-medium text-foreground" : "text-text-tertiary"}`}>{props.title}</Text>
         <If when={props.detail}>
-          <Text class="pt-0.5 text-[11px] leading-[14px] text-text-secondary">{props.detail}</Text>
+          <Text class="text-caption text-text-secondary">{props.detail}</Text>
         </If>
         <If when={props.current && props.children}>
           <View class="gap-3 pt-3">{props.children}</View>
@@ -775,9 +775,9 @@ function FirstRun() {
     <>
       <PageHeader title={t("setup.title")} />
       <Body>
-        <View class="gap-[3px] px-1 pb-1.5 pt-1">
-          <Text testID="setup-left" class="text-[20px] leading-[26px] font-semibold text-foreground">{left() > 0 ? t("setup.left", { n: left() }) : t("setup.done_title")}</Text>
-          <Text class="text-[12px] leading-4 text-text-secondary">{t("setup.step_of", { n: Math.min(4, (current() < 0 ? 3 : current()) + 1), total: 4 })}</Text>
+        <View class="gap-1 px-1 pb-2 pt-1">
+          <Text testID="setup-left" class="text-display font-semibold text-foreground">{left() > 0 ? t("setup.left", { n: left() }) : t("setup.done_title")}</Text>
+          <Text class="text-small text-text-secondary">{t("setup.step_of", { n: Math.min(4, (current() < 0 ? 3 : current()) + 1), total: 4 })}</Text>
         </View>
         <Group>
           <Step n={1} title={t("setup.s1")} detail={serviceOn() ? t("service.running", { port: st()?.status?.port ?? 7600 }) : undefined} done={done[0]()} current={current() === 0}>
@@ -797,7 +797,7 @@ function FirstRun() {
               <RouteRows />
             </Inset>
             <If when={lanOnly()}>
-              <Text class="text-[11px] leading-[14px] text-text-secondary">{t("setup.lan_only")}</Text>
+              <Text class="text-caption text-text-secondary">{t("setup.lan_only")}</Text>
             </If>
             <View class="flex-row">
               <Button label={t("common.continue")} kind="prominent" onPress={() => routesSeen.set(true)} testID="setup-continue" />
@@ -824,7 +824,7 @@ export function Settings() {
     <View testID="settings" class="flex-1 flex-row bg-surface">
       <Sidebar />
       <View class="flex-1 pl-px">
-        <View class="absolute left-0 right-0 top-0 h-[52px]" desktop={{ windowDrag: true }} />
+        <View class="absolute left-0 right-0 top-0 h-13" desktop={{ windowDrag: true }} />
         <If when={page() === "overview"}>
           <If when={setupDone()} else={<FirstRun />}>
             <PageHeader title={t("nav.overview")} />
@@ -848,7 +848,7 @@ export function Settings() {
         </If>
       </View>
       <SheetDim />
-      <SheetWindow id="pair-sheet" open={pairingSheet()} onClose={() => pairingSheet.set(false)} width={360}>
+      <SheetWindow id="pair-sheet" open={pairingSheet()} onClose={() => pairingSheet.set(false)} width={steps(90)}>
         {() => <PairPanel onDone={() => pairingSheet.set(false)} />}
       </SheetWindow>
     </View>

@@ -72,9 +72,11 @@ Oarlo 主机端（macOS 优先）。名词见 [glossary.md](glossary.md)，视�
 - 右上角「配对设备…」打开配对面板（见 5.7）。
 - 空状态：「还没有配对设备。用手机上的 Oarlo 扫码即可配对。」+「配对设备…」。
 
-### 行高
+### 尺寸和行高
 
-所有列表行和表单行用同一个规则：行高 = 上下各 8 + 内容高度；内容高度 = max(24, 文字块)，24 是图标框和控件（开关、按钮、下拉）的高度；文字块单行是 18（13/18 的标题），两行是 18 + 2 + 14 = 34（再加 11/14 的说明）。所以单行 40，两行 50。代码里是 `desktop/src/ui.tsx` 的 `ROW`。
+- **所有尺寸都是 token，落在 4 的网格上**：间距和尺寸用 Tailwind 的间距刻度（1 步 = 4，`h-1` 是 4、`h-2` 是 8），不用半步（`1.5` 是 6）也不写 `[13px]` 这类任意值；字号和行高用 `desktop/nsh.json` 里的字号 token，行高都是 4 的倍数：`text-tiny` 10/12、`text-caption` 11/16、`text-small` 12/16、`text-body` 13/16、`text-callout` 14/20、`text-title` 15/20、`text-display` 20/24、`text-code` 28/32；圆角只用 4、8、12、16（`rounded-sm`、`rounded-lg`、`rounded-xl`、`rounded-2xl`）。代码里传数字的尺寸（图标、窗口、连接图）写成步数 `steps(n)`。`node scripts/check-tokens.mjs` 检查这一条（`mise run test` 里也会跑）。
+- **行高规则**（列表行和表单行一样，单位是步）：上下各 2 + 内容高度；内容高度 = max(6, 文字块)，6 是图标框和控件的高度；文字块单行是一行 `text-body`（4），两行是 `text-body` 加一行 `text-caption`（4 + 4）。所以单行 2 + 6 + 2 = 10 步（40），两行 2 + 8 + 2 = 12 步（48）。代码里是 `desktop/src/ui.tsx` 的 `ROW`。
+- Figma 里有不在网格上的数值（14、10、5、18 等），实现时一律取最近的 4 的倍数。
 
 ### 5.3 线路
 

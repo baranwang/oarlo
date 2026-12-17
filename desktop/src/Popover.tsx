@@ -5,7 +5,7 @@ import { signal, Text, View } from "nsh";
 import { Application } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { act, mode, onlineDevices, problems, serviceOn, setupDone, setupLeft, start, startError, state } from "./state";
-import { Button, DeviceIcon, HostIcon, Icon, problemText, routeName, Tile, Toggle } from "./ui";
+import { Button, DeviceIcon, HostIcon, Icon, problemText, routeName, Tile, Toggle, steps } from "./ui";
 import { openPairing, openSettings } from "./windows";
 import warn from "../assets/icons/error-warning-fill.svg";
 import more from "../assets/icons/arrow-right-s-line.svg";
@@ -18,17 +18,17 @@ function MenuItem(props: { label: string; shortcut: string; onPress: () => void;
       testID={props.testID}
       accessibilityLabel={props.label}
       onPress={props.onPress}
-      class="flex-row items-center rounded-[5px] px-2.5 py-[3px] hover:bg-fill-selected active:bg-fill-selected"
+      class="flex-row items-center rounded-sm px-3 py-1 hover:bg-fill-selected active:bg-fill-selected"
     >
-      <Text class="flex-1 text-[13px] leading-[18px] text-foreground">{props.label}</Text>
-      <Text class="text-[13px] leading-[18px] text-text-tertiary">{props.shortcut}</Text>
+      <Text class="flex-1 text-body text-foreground">{props.label}</Text>
+      <Text class="text-body text-text-tertiary">{props.shortcut}</Text>
     </View>
   );
 }
 
 /** The hairline between sections: 10 in, 5 above and below. */
 const Divider = () => (
-  <View class="px-2.5 py-[5px]">
+  <View class="px-3 py-1">
     <View class="h-px bg-hairline" />
   </View>
 );
@@ -36,9 +36,9 @@ const Divider = () => (
 /** A message with one action: the 5% wash, 9 radius, 10 padding and gap, 4 in from the rows. */
 function Message(props: { text: string; children: any; tone?: "problem"; testID?: string }) {
   return (
-    <View class="px-1 py-0.5">
-      <View testID={props.testID} class={`gap-2.5 rounded-[9px] p-2.5 ${props.tone === "problem" ? "bg-destructive-surface" : "bg-fill-hover"}`}>
-        <Text class="text-[13px] leading-[18px] text-foreground">{props.text}</Text>
+    <View class="px-1">
+      <View testID={props.testID} class={`gap-2 rounded-lg p-3 ${props.tone === "problem" ? "bg-destructive-surface" : "bg-fill-hover"}`}>
+        <Text class="text-body text-foreground">{props.text}</Text>
         {props.children}
       </View>
     </View>
@@ -49,13 +49,13 @@ function Message(props: { text: string; children: any; tone?: "problem"; testID?
 function DeviceRow(props: { name: string; route: string | null }) {
   const hovered = signal(false);
   return (
-    <View onMouseEnter={() => hovered.set(true)} onMouseLeave={() => hovered.set(false)} class="flex-row items-center gap-2.5 rounded-[6px] px-2.5 py-[5px]">
-      <Tile size={26}>
-        <DeviceIcon device={{ name: props.name }} size={30} hover={hovered()} />
+    <View onMouseEnter={() => hovered.set(true)} onMouseLeave={() => hovered.set(false)} class="flex-row items-center gap-2 rounded-lg px-3 py-1">
+      <Tile size={steps(6)}>
+        <DeviceIcon device={{ name: props.name }} size={steps(8)} hover={hovered()} />
       </Tile>
-      <View class="flex-1 flex-row items-center gap-[5px]">
-        <Text class="line-clamp-1 text-[13px] leading-[18px] text-foreground">{props.name}</Text>
-        <Text class="text-[13px] leading-[18px] text-text-secondary">· {routeName(props.route)}</Text>
+      <View class="flex-1 flex-row items-center gap-1">
+        <Text class="line-clamp-1 text-body text-foreground">{props.name}</Text>
+        <Text class="text-body text-text-secondary">· {routeName(props.route)}</Text>
       </View>
     </View>
   );
@@ -74,14 +74,14 @@ export function Popover() {
   const noDevices = () => serviceOn() && (st()?.status?.paired ?? 0) === 0 && !firstRun();
   const fix = () => void act(others()[0].code === "route_down" ? "route_test" : "tunnel_check", { url: others()[0].url, wait: 10 });
   return (
-    <View testID="popover" class="w-[320px] rounded-xl border border-hairline bg-popup p-1.5">
-      <View onMouseEnter={() => hostHover.set(true)} onMouseLeave={() => hostHover.set(false)} class="flex-row items-center gap-2.5 px-2.5 py-2">
-        <Tile size={32}>
-          <HostIcon kind={st()?.status?.host.kind} size={36} hover={hostHover()} />
+    <View testID="popover" class="w-80 rounded-xl border border-hairline bg-popup p-2">
+      <View onMouseEnter={() => hostHover.set(true)} onMouseLeave={() => hostHover.set(false)} class="flex-row items-center gap-2 px-3 py-2">
+        <Tile size={steps(8)}>
+          <HostIcon kind={st()?.status?.host.kind} size={steps(9)} hover={hostHover()} />
         </Tile>
         <View class="flex-1 gap-px">
-          <Text class="line-clamp-1 text-[14px] leading-[19px] font-semibold text-foreground">{st()?.status?.host.name ?? "Oarlo"}</Text>
-          <Text class={`line-clamp-1 text-[11px] leading-[14px] ${portError() || failed() ? "text-destructive" : "text-text-secondary"}`}>{statusLine()}</Text>
+          <Text class="line-clamp-1 text-callout font-semibold text-foreground">{st()?.status?.host.name ?? "Oarlo"}</Text>
+          <Text class={`line-clamp-1 text-caption ${portError() || failed() ? "text-destructive" : "text-text-secondary"}`}>{statusLine()}</Text>
         </View>
         <Toggle on={serviceOn()} label={t("service.switch")} testID="service" disabled={!st()?.running} onChange={(on) => void act("service_set", { on })} />
       </View>
@@ -111,22 +111,22 @@ export function Popover() {
       </If>
 
       <If when={others().length > 0}>
-        <View class="px-1 py-0.5">
-          <View testID="problem" class="gap-1.5 rounded-lg bg-destructive-surface px-2.5 pb-[9px] pt-2">
-            <View class="flex-row items-start gap-1.5">
+        <View class="px-1">
+          <View testID="problem" class="gap-2 rounded-lg bg-destructive-surface px-3 pb-2 pt-2">
+            <View class="flex-row items-start gap-2">
               <View class="pt-px">
-                <Icon src={warn} class="h-3.5 w-3.5 tint-destructive" />
+                <Icon src={warn} class="h-4 w-4 tint-destructive" />
               </View>
-              <Text class="flex-1 text-[12px] leading-4 text-foreground">{problemText(others()[0])}</Text>
+              <Text class="flex-1 text-small text-foreground">{problemText(others()[0])}</Text>
             </View>
             <View class="flex-row items-center gap-3 pl-5">
-              <Text role="button" onPress={fix} class="text-[12px] leading-4 font-semibold text-foreground active:opacity-60">
+              <Text role="button" onPress={fix} class="text-small font-semibold text-foreground active:opacity-60">
                 {t("common.check_again")}
               </Text>
               <View class="flex-1" />
               <If when={others().length > 1}>
-                <View role="button" onPress={() => openSettings("overview")} class="flex-row items-center gap-0.5 active:opacity-60">
-                  <Text class="text-[11px] leading-[14px] text-text-secondary">{t("pop.more_issues", { n: others().length - 1 })}</Text>
+                <View role="button" onPress={() => openSettings("overview")} class="flex-row items-center active:opacity-60">
+                  <Text class="text-caption text-text-secondary">{t("pop.more_issues", { n: others().length - 1 })}</Text>
                   <Icon src={more} class="h-3 w-3 tint-text-secondary" />
                 </View>
               </If>
@@ -151,10 +151,10 @@ export function Popover() {
         <If when={others().length > 0}>
           <Divider />
         </If>
-        <View class="px-2.5 py-[3px]">
-          <Text class="text-[11px] leading-[14px] font-semibold text-text-tertiary">{t("pop.devices")}</Text>
+        <View class="px-3 py-1">
+          <Text class="text-caption font-semibold text-text-tertiary">{t("pop.devices")}</Text>
         </View>
-        <If when={onlineDevices().length > 0} else={<Text class="px-2.5 py-[5px] text-[13px] leading-[18px] text-text-secondary">{t("pop.no_devices_online")}</Text>}>
+        <If when={onlineDevices().length > 0} else={<Text class="px-3 py-1 text-body text-text-secondary">{t("pop.no_devices_online")}</Text>}>
           <Each of={onlineDevices().slice(0, 3)} key={(d) => d.id}>
             {(d) => <DeviceRow name={d().name} route={d().route} />}
           </Each>

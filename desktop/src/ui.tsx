@@ -33,15 +33,23 @@ export function Icon(props: { src: any; class?: string }) {
 export const Chevron = () => <Icon src={chevron} class="h-4 w-4 tint-text-tertiary" />;
 /** The macOS small indeterminate spinner (14). */
 export const Spinner = (props: { size?: number }) => (
-  <Image src={loader} class="animate-spin tint-text-secondary" style={{ width: props.size ?? 14, height: props.size ?? 14 }} />
+  <Image src={loader} class="animate-spin tint-text-secondary" style={{ width: props.size ?? steps(4), height: props.size ?? steps(4) }} />
 );
 
 /**
- * ROW, the height of every list and form row: 8 above and below its content, and the content as tall
- * as its tallest part, at least 24 (the icon tile and the controls): a title is one 18 line, a title
- * with a description 18 + 2 + 14 = 34. So a one-line row is 8 + 24 + 8 = 40, a two-line row
- * 8 + 34 + 8 = 50. (`min-h-10 py-2`; the lines are 13/18 and 11/14, 2 apart: `gap-0.5`.)
+ * ROW, the height of every list and form row, in steps: 2 above and below its content, the content
+ * as tall as its tallest part and at least 6 (the icon tile and the controls). A title is one line
+ * of text-body (4 steps), a title over its description two lines, text-body and text-caption (4 + 4).
+ * So one line makes 2 + 6 + 2 = 10 steps (40), two lines 2 + 8 + 2 = 12 (48). (`min-h-10 py-2`.)
  */
+
+/**
+ * Tailwind's spacing step, in points (nsh.json leaves tailwind.spacing at its default, 4): every
+ * size in this app is a whole number of steps, as `h-1` is 4 and `h-2` is 8. `steps(n)` is n steps,
+ * for the sizes code passes as numbers (icons, windows, the connection diagram).
+ */
+export const STEP = 4;
+export const steps = (n: number) => n * STEP;
 
 // ---- controls ----
 //
@@ -84,7 +92,7 @@ export function Button(props: {
     let ref: ViewRef | undefined;
     const press = async () => {
       const m = await ref?.measure();
-      props.onPress(m ? { x: m.pagePosition.x, y: m.pagePosition.y + m.bounds.size.height + 4 } : { x: 0, y: 0 });
+      props.onPress(m ? { x: m.pagePosition.x, y: m.pagePosition.y + m.bounds.size.height + steps(1) } : { x: 0, y: 0 });
     };
     return (
       <NativeButton
@@ -108,19 +116,19 @@ export function Button(props: {
       accessibilityLabel={props.label}
       accessibilityState={{ disabled: !!off() }}
       onPress={(e) => !off() && props.onPress(below(e))}
-      class={`h-6 flex-row items-center justify-center gap-1.5 rounded-[6px] px-4 active:opacity-75 ${bg()} ${off() ? "opacity-45" : ""} ${props.wide ? "self-stretch" : ""}`}
+      class={`h-6 flex-row items-center justify-center gap-2 rounded-lg px-4 active:opacity-75 ${bg()} ${off() ? "opacity-45" : ""} ${props.wide ? "self-stretch" : ""}`}
     >
       <If when={props.loading}>
-        <Spinner size={12} />
+        <Spinner size={steps(3)} />
       </If>
-      <Text class={`text-[13px] leading-4 font-medium ${fg()}`}>{props.label}</Text>
+      <Text class={`text-body font-medium ${fg()}`}>{props.label}</Text>
     </View>
   );
 }
 
 /** A text link in the accent color ("稍后设置"). */
 export const Link = (props: { label: string; onPress: () => void; testID?: string }) => (
-  <Text role="button" testID={props.testID} onPress={props.onPress} class="text-[13px] leading-[18px] text-control active:opacity-60">
+  <Text role="button" testID={props.testID} onPress={props.onPress} class="text-body text-control active:opacity-60">
     {props.label}
   </Text>
 );
@@ -136,17 +144,17 @@ export const Toggle = (props: { on: boolean; onChange: (on: boolean) => void; la
       accessibilityLabel={props.label}
       accessibilityState={{ checked: props.on, disabled: !!props.disabled }}
       onPress={() => !props.disabled && props.onChange(!props.on)}
-      class={`h-[18px] w-10 justify-center rounded-full px-px ${props.on ? "items-end bg-control" : "items-start bg-switch-off"} ${props.disabled ? "opacity-45" : ""}`}
+      class={`h-5 w-10 justify-center rounded-full px-px ${props.on ? "items-end bg-control" : "items-start bg-switch-off"} ${props.disabled ? "opacity-45" : ""}`}
     >
-      <View class="h-[15px] w-6 rounded-full bg-white shadow-sm" />
+      <View class="h-4 w-6 rounded-full bg-white shadow-sm" />
     </View>
   );
 
 /** A pop-up button's face (24 tall, label and the up-down chevron); the menu itself is the caller's. */
 export const PopupFace = (props: { label: string; width?: number }) => (
-  <View class="h-6 flex-row items-center gap-1.5 rounded-[6px] bg-control-fill pl-2.5 pr-1.5" style={props.width ? { width: props.width } : undefined}>
-    <Text class="line-clamp-1 flex-1 text-[13px] leading-4 font-medium text-foreground">{props.label}</Text>
-    <Icon src={upDown} class="h-3.5 w-3.5 tint-foreground" />
+  <View class="h-6 flex-row items-center gap-2 rounded-lg bg-control-fill pl-3 pr-2" style={props.width ? { width: props.width } : undefined}>
+    <Text class="line-clamp-1 flex-1 text-body font-medium text-foreground">{props.label}</Text>
+    <Icon src={upDown} class="h-4 w-4 tint-foreground" />
   </View>
 );
 
@@ -179,7 +187,7 @@ export function Popup(props: { value: string; items: { value: string; title: str
 }
 
 /** Where a menu opens under the control pressed: its bottom left corner, in the window's points. */
-export const below = (e: PressEvent, height = 24): Point => ({ x: e.pagePosition.x - e.position.x, y: e.pagePosition.y - e.position.y + height + 4 });
+export const below = (e: PressEvent, height = steps(6)): Point => ({ x: e.pagePosition.x - e.position.x, y: e.pagePosition.y - e.position.y + height + steps(1) });
 
 /**
  * A sheet of the settings window, as macOS 26 draws them (Finder's "Go to Folder"): a window of its
@@ -233,7 +241,7 @@ export const SheetDim = () => (
 export const Radio = (props: { on: boolean }) => (
   <View class={`h-4 w-4 items-center justify-center rounded-full ${props.on ? "bg-control" : "border border-edge bg-surface"}`}>
     <If when={props.on}>
-      <View class="h-1.5 w-1.5 rounded-full bg-white" />
+      <View class="h-2 w-2 rounded-full bg-white" />
     </If>
   </View>
 );
@@ -243,7 +251,7 @@ export const Radio = (props: { on: boolean }) => (
 export type Tone = "live" | "success" | "destructive" | "idle" | "attention" | "hollow";
 /** A status dot: live (in use), success (available, online), destructive (unreachable), idle, hollow (off). */
 export function Dot(props: { tone: Tone; size?: number }) {
-  const s = () => props.size ?? 6;
+  const s = () => props.size ?? steps(2);
   const c = () => ({ live: "bg-live", success: "bg-success", destructive: "bg-destructive", idle: "bg-idle", attention: "bg-attention", hollow: "border border-idle" })[props.tone];
   return <View class={`rounded-full ${c()}`} style={{ width: s(), height: s() }} />;
 }
@@ -257,13 +265,13 @@ export const Tile = (props: { size: number; children: JSX.Element; class?: strin
 
 /** An agent mark inside its 24 bordered tile: the brand icon at 15, drawn 1.6× to fill it. */
 export const AgentTile = (props: { brand: BrandName }) => (
-  <View class="h-6 w-6 items-center justify-center overflow-hidden rounded-[6px] border border-edge bg-surface">
-    <Brand name={props.brand} size={24} />
+  <View class="h-6 w-6 items-center justify-center overflow-hidden rounded-lg border border-edge bg-surface">
+    <Brand name={props.brand} size={steps(6)} />
   </View>
 );
 
 export function RouteIcon(props: { route: Pick<Route, "type" | "label">; size?: number; hover?: boolean; dim?: boolean }) {
-  const s = () => props.size ?? 28;
+  const s = () => props.size ?? steps(7);
   const brand = (): BrandName | null => {
     const l = (props.route.label ?? "").toLowerCase();
     if (l.includes("tailscale")) return "tailscale";
@@ -284,10 +292,10 @@ export function RouteIcon(props: { route: Pick<Route, "type" | "label">; size?: 
 
 export const isTablet = (d: Pick<Device, "name">) => /ipad|tablet|平板/i.test(d.name);
 export const DeviceIcon = (props: { device: Pick<Device, "name">; size?: number; hover?: boolean }) => (
-  <Kubai name={isTablet(props.device) ? "tablet" : "smartphone"} size={props.size ?? 28} hover={props.hover} />
+  <Kubai name={isTablet(props.device) ? "tablet" : "smartphone"} size={props.size ?? steps(7)} hover={props.hover} />
 );
 export const HostIcon = (props: { kind?: string; size?: number; hover?: boolean }) => (
-  <Kubai name={props.kind === "server" || props.kind === "linux" ? "server" : "laptop"} size={props.size ?? 36} hover={props.hover} />
+  <Kubai name={props.kind === "server" || props.kind === "linux" ? "server" : "laptop"} size={props.size ?? steps(9)} hover={props.hover} />
 );
 
 // ---- window layout ----
@@ -295,8 +303,8 @@ export const HostIcon = (props: { kind?: string; size?: number; hover?: boolean 
 /** The page's toolbar: 52 tall, title 15/20 semibold, actions on the right. */
 export function PageHeader(props: { title: string; right?: JSX.Element }) {
   return (
-    <View class="h-[52px] flex-row items-center gap-3 pl-[22px] pr-5">
-      <Text class="flex-1 text-[15px] leading-5 font-semibold text-foreground">{props.title}</Text>
+    <View class="h-13 flex-row items-center gap-3 pl-6 pr-5">
+      <Text class="flex-1 text-title font-semibold text-foreground">{props.title}</Text>
       {props.right}
     </View>
   );
@@ -304,8 +312,8 @@ export function PageHeader(props: { title: string; right?: JSX.Element }) {
 
 /** A group's heading: 13/18 semibold, 10 above, 4 below. */
 export const GroupHeader = (props: { title: string; right?: JSX.Element }) => (
-  <View class="flex-row items-center gap-2 px-1 pb-1 pt-2.5">
-    <Text class="flex-1 text-[13px] leading-[18px] font-semibold text-foreground">{props.title}</Text>
+  <View class="flex-row items-center gap-2 px-1 pb-1 pt-3">
+    <Text class="flex-1 text-body font-semibold text-foreground">{props.title}</Text>
     {props.right}
   </View>
 );
@@ -318,12 +326,13 @@ export const Group = (props: { children: JSX.Element; testID?: string }) => (
 );
 
 /** A hairline under a row, from `left` to the edge. */
-export const Divider = (props: { left: number }) => <View class="absolute bottom-0 right-0 h-px bg-hairline" style={{ left: props.left }} />;
+/** A hairline across the bottom of a row, from `left` (in steps) to the edge. */
+export const Divider = (props: { left: number }) => <View class="absolute bottom-0 right-0 h-px bg-hairline" style={{ left: steps(props.left) }} />;
 
 /**
- * A list row as the Route, Device and Agent rows draw it: 14 in, a 24 tile, 10 gap, then the
- * line (ROW: 8 above and below its content, 14 to the right) with a hairline from 48. Hovering the row plays the
- * tile's icon (`icon(hovered)`).
+ * A list row as the Route, Device and Agent rows draw it (in steps): 4 in, a 6 tile, 2 apart, then
+ * the line (ROW, 4 to the right), a hairline from 12 (where the text starts). Hovering the row plays
+ * the tile's icon (`icon(hovered)`).
  */
 export function ListRow(props: {
   icon: (hovered: boolean) => JSX.Element;
@@ -333,7 +342,6 @@ export function ListRow(props: {
   last?: boolean;
   testID?: string;
   label?: string;
-  gap?: 8 | 10;
 }) {
   const hovered = signal(false);
   return (
@@ -346,31 +354,31 @@ export function ListRow(props: {
       onMouseLeave={() => hovered.set(false)}
       class={props.onPress ? "active:bg-fill-hover" : ""}
     >
-      <View class="flex-row items-center gap-2.5 pl-3.5">
-        <Tile size={24}>{props.icon(hovered())}</Tile>
-        <View class={`min-h-10 flex-1 flex-row items-center py-2 pr-3.5 ${props.gap === 10 ? "gap-2.5" : "gap-2"}`}>{props.children}</View>
+      <View class="flex-row items-center gap-2 pl-4">
+        <Tile size={steps(6)}>{props.icon(hovered())}</Tile>
+        <View class="min-h-10 flex-1 flex-row items-center gap-2 py-2 pr-4">{props.children}</View>
       </View>
       {props.below}
       <If when={!props.last}>
-        <Divider left={48} />
+        <Divider left={12} />
       </If>
     </View>
   );
 }
 
-/** A grouped-form row: label (and description), one trailing control; 14 in, its height by ROW. */
+/** A grouped-form row: label (and description), one trailing control; 4 steps in, its height by ROW. */
 export function FormRow(props: { label: string; description?: string; right?: JSX.Element; last?: boolean; testID?: string }) {
   return (
-    <View testID={props.testID} class="min-h-10 flex-row items-center gap-3 px-3.5 py-2">
-      <View class="flex-1 gap-0.5">
-        <Text class="text-[13px] leading-[18px] text-foreground">{props.label}</Text>
+    <View testID={props.testID} class="min-h-10 flex-row items-center gap-3 px-4 py-2">
+      <View class="flex-1">
+        <Text class="text-body text-foreground">{props.label}</Text>
         <If when={props.description}>
-          <Text class="text-[11px] leading-[14px] text-text-secondary">{props.description}</Text>
+          <Text class="text-caption text-text-secondary">{props.description}</Text>
         </If>
       </View>
       {props.right}
       <If when={!props.last}>
-        <Divider left={14} />
+        <Divider left={4} />
       </If>
     </View>
   );
@@ -379,9 +387,9 @@ export function FormRow(props: { label: string; description?: string; right?: JS
 /** A problem in the window: red wash, the warning mark, the reason, a bordered button. */
 export function ProblemRow(props: { text: string; action?: string; onAction?: () => void; testID?: string }) {
   return (
-    <View testID={props.testID} class="flex-row items-center gap-2 rounded-lg bg-destructive-surface py-1.5 pl-2.5 pr-1.5">
-      <Icon src={warn} class="h-3.5 w-3.5 tint-destructive" />
-      <Text class="flex-1 text-[12px] leading-4 text-foreground">{props.text}</Text>
+    <View testID={props.testID} class="flex-row items-center gap-2 rounded-lg bg-destructive-surface py-2 pl-3 pr-2">
+      <Icon src={warn} class="h-4 w-4 tint-destructive" />
+      <Text class="flex-1 text-small text-foreground">{props.text}</Text>
       <If when={props.action}>
         <Button label={props.action!} onPress={() => props.onAction?.()} />
       </If>
@@ -392,13 +400,13 @@ export function ProblemRow(props: { text: string; action?: string; onAction?: ()
 /** A sheet over the window (Tailscale, routes, tunnel): 420 wide, 24×20 padding, 14 radius. */
 export function Sheet(props: { title: string; intro?: string; children: JSX.Element; footer: JSX.Element; testID?: string }) {
   return (
-    <View testID={props.testID} class="w-[420px] gap-3.5 rounded-[18px] border-hairline bg-surface px-6 py-5" style={{ borderWidth: 1 / pixelRatio() }}>
-      <Text class="text-[13px] font-semibold text-foreground">{props.title}</Text>
+    <View testID={props.testID} class="w-105 gap-4 rounded-2xl border-hairline bg-surface px-6 py-5" style={{ borderWidth: 1 / pixelRatio() }}>
+      <Text class="text-body font-semibold text-foreground">{props.title}</Text>
       <If when={props.intro}>
-        <Text class="-mt-1.5 text-[11px] text-text-secondary">{props.intro}</Text>
+        <Text class="-mt-2 text-caption text-text-secondary">{props.intro}</Text>
       </If>
       {props.children}
-      <View class="flex-row items-center gap-2 pt-1.5">{props.footer}</View>
+      <View class="flex-row items-center gap-2 pt-2">{props.footer}</View>
     </View>
   );
 }
@@ -423,22 +431,22 @@ export function ChoiceCard(props: {
       onPress={props.onPress}
       onMouseEnter={() => hovered.set(true)}
       onMouseLeave={() => hovered.set(false)}
-      class={`flex-row items-start gap-3 rounded-[10px] bg-surface px-3.5 py-3 ${props.on ? "border-2 border-live" : "border border-edge"}`}
+      class={`flex-row items-start gap-3 rounded-xl bg-surface px-4 py-3 ${props.on ? "border-2 border-live" : "border border-edge"}`}
     >
       <Radio on={props.on} />
-      <Tile size={28}>{props.icon(hovered())}</Tile>
-      <View class="flex-1 gap-[3px]">
-        <Text class="text-[13px] font-medium text-foreground">{props.title}</Text>
-        <Text class="text-[11px] text-text-secondary">{props.detail}</Text>
+      <Tile size={steps(7)}>{props.icon(hovered())}</Tile>
+      <View class="flex-1 gap-1">
+        <Text class="text-body font-medium text-foreground">{props.title}</Text>
+        <Text class="text-caption text-text-secondary">{props.detail}</Text>
         <If when={props.status}>
-          <View class="flex-row items-center gap-1.5 pt-1">{props.status}</View>
+          <View class="flex-row items-center gap-2 pt-1">{props.status}</View>
         </If>
       </View>
     </View>
   );
 }
 
-export const CheckMark = (props: { class?: string }) => <Icon src={check} class={props.class ?? "h-3.5 w-3.5 tint-success"} />;
+export const CheckMark = (props: { class?: string }) => <Icon src={check} class={props.class ?? "h-4 w-4 tint-success"} />;
 
 // ---- words ----
 

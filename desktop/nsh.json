@@ -115,5 +115,41 @@
       }
     }
   },
-  "icon": "assets/appicon.png"
+  "icon": "assets/appicon.png",
+  "tailwind": {
+    "fontSize": {
+      "tiny": [
+        10,
+        1.2
+      ],
+      "caption": [
+        11,
+        1.454545
+      ],
+      "small": [
+        12,
+        1.333333
+      ],
+      "body": [
+        13,
+        1.230769
+      ],
+      "callout": [
+        14,
+        1.428571
+      ],
+      "title": [
+        15,
+        1.333333
+      ],
+      "display": [
+        20,
+        1.2
+      ],
+      "code": [
+        28,
+        1.142857
+      ]
+    }
+  }
 }

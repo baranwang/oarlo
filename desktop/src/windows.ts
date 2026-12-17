@@ -4,20 +4,21 @@
 import { signal } from "nsh";
 import type { Bounds, Point, Size } from "nsh";
 import { displays, Window } from "nsh/desktop";
+import { steps } from "./ui";
 import { Bridge } from "oarlo-desktop";
 
 export type PageName = "overview" | "devices" | "routes" | "agents" | "activity" | "general";
 export const page = signal<PageName>("overview");
 
-const POPOVER: Size = { width: 320, height: 420 };
+const POPOVER: Size = { width: steps(80), height: steps(105) };
 
 /** Below the icon, on its display, kept inside the visible area. */
 function atIcon(b: Bounds): Point {
   const d = displays().find((d) => b.origin.x >= d.bounds.origin.x && b.origin.x < d.bounds.origin.x + d.bounds.size.width) ?? displays()[0];
   if (!d) return { x: b.origin.x, y: b.origin.y + b.size.height };
   const a = d.visibleBounds;
-  const x = Math.min(Math.max(b.origin.x + (b.size.width - POPOVER.width) / 2, a.origin.x + 8), a.origin.x + a.size.width - POPOVER.width - 8);
-  return { x, y: b.origin.y + b.size.height + 4 };
+  const x = Math.min(Math.max(b.origin.x + (b.size.width - POPOVER.width) / 2, a.origin.x + steps(2)), a.origin.x + a.size.width - POPOVER.width - steps(2));
+  return { x, y: b.origin.y + b.size.height + steps(1) };
 }
 
 // The components are set by App.tsx (it imports every window, so this module doesn't).
@@ -50,11 +51,11 @@ export function openSettings(to?: PageName) {
     id: "settings",
     kind: "normal",
     title: "Oarlo",
-    defaultSize: { width: 820, height: 560 },
-    minSize: { width: 720, height: 480 },
+    defaultSize: { width: steps(205), height: steps(140) },
+    minSize: { width: steps(180), height: steps(120) },
     defaultPosition: "center",
     restoreBounds: true,
-    titleBar: { style: "hidden", height: 52, controlsOffset: { x: 24, y: 24 } },
+    titleBar: { style: "hidden", height: steps(13), controlsOffset: { x: steps(6), y: steps(6) } },
   });
   // In the Dock while the settings window is open; a menu bar app again once it closes.
   win.on("close", () => void Bridge.setDockIcon(false).catch(() => {}));
@@ -76,7 +77,7 @@ export function openPairing() {
     id: "pairing",
     kind: "normal",
     title: "Oarlo",
-    defaultSize: { width: 340, height: 520 },
+    defaultSize: { width: steps(90), height: steps(130) },
     sizeToContent: "height",
     resizable: false,
     minimizable: false,

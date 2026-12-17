@@ -10,8 +10,7 @@ import { t } from "nsh/i18n";
 import { act, request, state, type Route } from "./state";
 import {
   Brand, Button, CheckMark, ChoiceCard, Chevron, Dot, FormRow, Group, GroupHeader, Kubai, Link, ListRow, MONO, PageHeader, Popup,
-  ProblemRow, RouteIcon, routeAddress, routeTitle, routeTypeText, Sheet, SheetWindow, Spinner, Toggle, type Tone,
-} from "./ui";
+  ProblemRow, RouteIcon, routeAddress, routeTitle, routeTypeText, Sheet, SheetWindow, Spinner, Toggle, type Tone, steps } from "./ui";
 
 type Panel = null | "private" | "public" | "detail" | "edit";
 export const panel = signal<Panel>(null);
@@ -82,26 +81,26 @@ function RouteRow(props: { r: Route; compact?: boolean; last: boolean; onOpen?: 
       label={routeTitle(r())}
       last={props.last}
       onPress={props.onOpen}
-      icon={(h) => <RouteIcon route={r()} size={28} hover={h} dim={r().off} />}
+      icon={(h) => <RouteIcon route={r()} size={steps(7)} hover={h} dim={r().off} />}
       below={
         <If when={r().state === "unreachable" && !props.compact}>
-          <View class="pb-2.5 pl-12 pr-3.5">
+          <View class="pb-3 pl-12 pr-4">
             <ProblemRow text={reason(r())} action={t("common.check_again")} onAction={() => void act(r().type === "tunnel" ? "tunnel_check" : "route_test", { url: r().url, wait: 10 })} />
           </View>
         </If>
       }
     >
-      <Text class={`text-[13px] leading-[18px] ${r().off ? "text-text-secondary" : "text-foreground"}`}>{routeTitle(r())}</Text>
+      <Text class={`text-body ${r().off ? "text-text-secondary" : "text-foreground"}`}>{routeTitle(r())}</Text>
       <If when={note(r())}>
-        <Text class="text-[11px] leading-[14px] text-text-tertiary">{note(r())}</Text>
+        <Text class="text-caption text-text-tertiary">{note(r())}</Text>
       </If>
       <View class="flex-1" />
-      <Text class="text-[12px] leading-4 text-text-secondary" style={MONO}>
+      <Text class="text-small text-text-secondary" style={MONO}>
         {routeAddress(r().url)}
       </Text>
-      <View class="flex-row items-center gap-[5px]">
-        <Dot tone={STATE_TONE[r().state]} size={7} />
-        <Text class={`text-[13px] leading-[18px] ${r().state === "unreachable" ? "text-destructive" : "text-text-secondary"}`}>{t(`rstate.${r().state}`)}</Text>
+      <View class="flex-row items-center gap-1">
+        <Dot tone={STATE_TONE[r().state]} size={steps(2)} />
+        <Text class={`text-body ${r().state === "unreachable" ? "text-destructive" : "text-text-secondary"}`}>{t(`rstate.${r().state}`)}</Text>
       </View>
       <If when={!props.compact} else={<If when={props.onOpen}><Chevron /></If>}>
         <Toggle on={!r().off} label={routeTitle(r())} testID={`toggle-${r().url}`} onChange={(on) => void act("route_set", { url: r().url, off: !on })} />
@@ -120,8 +119,8 @@ export function RouteRows(props: { onOpen?: (r: Route) => void }) {
         {(r, i) => <RouteRow r={r()} compact last={i() === routes().length - 1 && !local()} onOpen={props.onOpen ? () => props.onOpen!(r()) : undefined} />}
       </Each>
       <If when={local()}>
-        <ListRow testID="routes-away" label={t("routes.away")} last icon={() => <Kubai name="globe" size={28} />}>
-          <Text class="line-clamp-1 flex-1 text-[13px] leading-[18px] text-text-secondary">{t("routes.away")}</Text>
+        <ListRow testID="routes-away" label={t("routes.away")} last icon={() => <Kubai name="globe" size={steps(7)} />}>
+          <Text class="line-clamp-1 flex-1 text-body text-text-secondary">{t("routes.away")}</Text>
         </ListRow>
       </If>
     </>
@@ -158,7 +157,7 @@ function KindGroup(props: { kind: Kind }) {
           )}
         </Each>
       </Group>
-      <Text class="px-1 pt-1 text-[11px] leading-[14px] text-text-secondary">{t(`kind.${props.kind}_help`)}</Text>
+      <Text class="px-1 pt-1 text-caption text-text-secondary">{t(`kind.${props.kind}_help`)}</Text>
     </If>
   );
 }
@@ -166,10 +165,10 @@ function KindGroup(props: { kind: Kind }) {
 /** Below the local network while no route reaches this Mac from elsewhere: the two ways to add one. */
 function AwayCallout() {
   return (
-    <View testID="routes-away" class="mt-3 gap-2.5 rounded-xl bg-fill-hover p-3.5">
-      <View class="gap-0.5">
-        <Text class="text-[13px] leading-[18px] font-semibold text-foreground">{t("routes.away_title")}</Text>
-        <Text class="text-[12px] leading-4 text-text-secondary">{t("routes.away_body")}</Text>
+    <View testID="routes-away" class="mt-3 gap-2 rounded-xl bg-fill-hover p-4">
+      <View class="">
+        <Text class="text-body font-semibold text-foreground">{t("routes.away_title")}</Text>
+        <Text class="text-small text-text-secondary">{t("routes.away_body")}</Text>
       </View>
       <View class="flex-row gap-2">
         <Button label={t("routes.add_private")} onPress={() => panel.set("private")} testID="add-private" />
@@ -192,14 +191,14 @@ export function RoutesPage() {
           />
         }
       />
-      <View testID="route-list" class="flex-1 gap-1.5 px-6 pb-6 pt-0.5">
+      <View testID="route-list" class="flex-1 gap-2 px-6 pb-6">
         <Each of={KINDS}>{(k) => <KindGroup kind={k()} />}</Each>
         <If when={(state()?.routes ?? []).every((r) => kindOf(r) === "lan")}>
           <AwayCallout />
         </If>
-        <Text class="px-1 pt-3 text-[11px] leading-[14px] text-text-tertiary">{t("routes.help")}</Text>
+        <Text class="px-1 pt-3 text-caption text-text-tertiary">{t("routes.help")}</Text>
       </View>
-      <SheetWindow id="route-sheet" open={!!panel()} onClose={() => panel.set(null)} width={420}>
+      <SheetWindow id="route-sheet" open={!!panel()} onClose={() => panel.set(null)} width={steps(105)}>
         {() => (
           <>
             <If when={panel() === "private"}>
@@ -235,8 +234,8 @@ function Field(props: { value: string; onChange: (v: string) => void; placeholde
       masked={props.masked}
       autoCapitalize="none"
       autoCorrect={false}
-      class="h-[22px] rounded-[5px] border border-edge bg-surface px-1.5 text-[12px] text-foreground"
-      style={{ ...MONO, width: props.width ?? 220 }}
+      class="h-6 rounded-sm border border-edge bg-surface px-2 text-small text-foreground"
+      style={{ ...MONO, width: props.width ?? steps(56) }}
     />
   );
 }
@@ -314,7 +313,7 @@ function PrivateSheet(props: { edit?: Route }) {
               label={t("private.network")}
               testID="private-network"
               value={net()}
-              width={150}
+              width={steps(38)}
               items={NETWORKS.map((n) => ({ value: n, title: n === "other" ? t("private.other") : n }))}
               onChange={(v) => {
                 net.set(v as Network);
@@ -334,23 +333,23 @@ function PrivateSheet(props: { edit?: Route }) {
                 reset();
               }}
               placeholder={PLACEHOLDER[net()]}
-              width={190}
+              width={steps(48)}
             />
           }
           last
         />
       </Group>
-      <Text class="-mt-1.5 text-[11px] leading-[14px] text-text-secondary">{t(HELP[net()])}</Text>
+      <Text class="-mt-2 text-caption text-text-secondary">{t(HELP[net()])}</Text>
       <If when={valid()}>
-        <Text class="-mt-2 text-[11px] leading-[14px] text-text-secondary">
+        <Text class="-mt-2 text-caption text-text-secondary">
           {t("tunnel.address_label")} <Text style={MONO}>{routeAddress(url())}</Text>
         </Text>
       </If>
       <If when={tested() !== null}>
-        <Text class={`-mt-2 text-[11px] ${tested() ? "text-success" : "text-text-secondary"}`}>{tested() ? t("test.ok") : t("private.test_fail")}</Text>
+        <Text class={`-mt-2 text-caption ${tested() ? "text-success" : "text-text-secondary"}`}>{tested() ? t("test.ok") : t("private.test_fail")}</Text>
       </If>
       <If when={error()}>
-        <Text class="-mt-2 text-[11px] text-destructive">{error()}</Text>
+        <Text class="-mt-2 text-caption text-destructive">{error()}</Text>
       </If>
     </Sheet>
   );
@@ -383,7 +382,7 @@ function PublicAddressSheet(props: { edit: Route }) {
         <FormRow label={t("add.address")} right={<Field testID="route-address" value={address()} onChange={(v) => { address.set(v); error.set(null); }} placeholder="https://oarlo.example.com" />} last />
       </Group>
       <If when={error() || insecure()}>
-        <Text class="-mt-1.5 text-[11px] text-destructive">{error() ?? t("public.insecure")}</Text>
+        <Text class="-mt-2 text-caption text-destructive">{error() ?? t("public.insecure")}</Text>
       </If>
     </Sheet>
   );
@@ -405,7 +404,7 @@ function PublicSheet() {
   const zones = signal<Zone[]>([]);
   const zone = signal<string>("");
   const sub = signal("oarlo");
-  const steps = signal<Record<string, "wait" | "run" | "done">>({ create: "wait", dns: "wait", start: "wait" });
+  const stepState = signal<Record<string, "wait" | "run" | "done">>({ create: "wait", dns: "wait", start: "wait" });
   const names = signal<{ name: string; host: string }>({ name: "", host: "" });
   const error = signal<string | null>(null);
   const busy = signal(false);
@@ -439,7 +438,7 @@ function PublicSheet() {
     error.set(null);
     const base = { api_token: apiToken().trim(), zone: z()!.id, zone_name: z()!.name, account: z()!.account, subdomain: sub() };
     for (const step of ["create", "dns", "start"] as const) {
-      steps.update((s) => ({ ...s, [step]: "run" }));
+      stepState.update((s) => ({ ...s, [step]: "run" }));
       try {
         const r = await request("tunnel_setup", { ...base, step });
         if (step === "create") names.set({ name: r.result.name, host: r.result.hostname });
@@ -449,7 +448,7 @@ function PublicSheet() {
         error.set(m === "cloudflared_missing" ? t("tunnel.needs_cloudflared") : m);
         return;
       }
-      steps.update((s) => ({ ...s, [step]: "done" }));
+      stepState.update((s) => ({ ...s, [step]: "done" }));
     }
     apiToken.set("");
     stage.set("done");
@@ -467,17 +466,17 @@ function PublicSheet() {
   };
   const Err = () => (
     <If when={error()}>
-      <Text class="-mt-1.5 text-[11px] text-destructive">{error()}</Text>
+      <Text class="-mt-2 text-caption text-destructive">{error()}</Text>
     </If>
   );
   const StepLine = (p: { s: "create" | "dns" | "start"; label: string }) => (
     <View class="flex-row items-center gap-2">
-      <View class="h-3.5 w-3.5 items-center justify-center">
-        <If when={steps()[p.s] === "done"} else={<If when={steps()[p.s] === "run"}><Spinner /></If>}>
+      <View class="h-4 w-4 items-center justify-center">
+        <If when={stepState()[p.s] === "done"} else={<If when={stepState()[p.s] === "run"}><Spinner /></If>}>
           <CheckMark />
         </If>
       </View>
-      <Text class={`text-[13px] leading-[18px] ${steps()[p.s] === "wait" ? "text-text-tertiary" : "text-foreground"}`}>{p.label}</Text>
+      <Text class={`text-body ${stepState()[p.s] === "wait" ? "text-text-tertiary" : "text-foreground"}`}>{p.label}</Text>
     </View>
   );
   return (
@@ -507,17 +506,17 @@ function PublicSheet() {
             testID="tunnel-cloudflare"
             on={way() === "cloudflare"}
             onPress={() => way.set("cloudflare")}
-            icon={() => <Brand name="cloudflare" size={28} />}
+            icon={() => <Brand name="cloudflare" size={steps(7)} />}
             title={t("tunnel.cloudflare")}
             detail={t("tunnel.cloudflare_detail")}
           />
-          <ChoiceCard testID="tunnel-have" on={way() === "have"} onPress={() => way.set("have")} icon={(h) => <Kubai name="link" size={28} hover={h} />} title={t("tunnel.have")} detail={t("tunnel.have_detail")} />
+          <ChoiceCard testID="tunnel-have" on={way() === "have"} onPress={() => way.set("have")} icon={(h) => <Kubai name="link" size={steps(7)} hover={h} />} title={t("tunnel.have")} detail={t("tunnel.have_detail")} />
           <If when={way() === "have"}>
             <Group>
               <FormRow label={t("tunnel.token_optional")} right={<Field testID="tunnel-token" value={runToken()} onChange={runToken.set} placeholder="eyJhIjoi…" />} />
               <FormRow label={t("add.address")} right={<Field testID="tunnel-url" value={haveUrl()} onChange={haveUrl.set} placeholder="https://oarlo.example.com" />} last />
             </Group>
-            <Text class="-mt-1.5 text-[11px] text-text-secondary">{t("tunnel.token_explain")}</Text>
+            <Text class="-mt-2 text-caption text-text-secondary">{t("tunnel.token_explain")}</Text>
           </If>
           <Err />
         </Sheet>
@@ -554,19 +553,19 @@ function PublicSheet() {
             </>
           }
         >
-          <View class="-mt-1.5 flex-row items-center gap-1.5">
-            <Brand name="cloudflare" size={18} />
-            <Text class="text-[11px] text-text-secondary">{t("tunnel.signed_in")}</Text>
+          <View class="-mt-2 flex-row items-center gap-2">
+            <Brand name="cloudflare" size={steps(4)} />
+            <Text class="text-caption text-text-secondary">{t("tunnel.signed_in")}</Text>
           </View>
           <Group>
-            <FormRow label={t("tunnel.domain")} right={<Popup label={t("tunnel.domain")} value={zone()} items={zones().map((x) => ({ value: x.id, title: x.name }))} onChange={zone.set} width={160} />} />
-            <FormRow label={t("tunnel.subdomain")} right={<Field testID="subdomain" value={sub()} onChange={(v) => sub.set(v.toLowerCase().replace(/[^a-z0-9.-]/g, ""))} width={160} />} last />
+            <FormRow label={t("tunnel.domain")} right={<Popup label={t("tunnel.domain")} value={zone()} items={zones().map((x) => ({ value: x.id, title: x.name }))} onChange={zone.set} width={steps(40)} />} />
+            <FormRow label={t("tunnel.subdomain")} right={<Field testID="subdomain" value={sub()} onChange={(v) => sub.set(v.toLowerCase().replace(/[^a-z0-9.-]/g, ""))} width={steps(40)} />} last />
           </Group>
-          <Text class="-mt-1.5 text-[11px] text-text-secondary">
+          <Text class="-mt-2 text-caption text-text-secondary">
             {t("tunnel.address_label")} <Text style={MONO}>{`https://${sub()}.${z()?.name ?? ""}`}</Text>
           </Text>
           <If when={cloudflaredMissing()}>
-            <Text class="-mt-1.5 text-[11px] text-destructive">{t("tunnel.needs_cloudflared")}</Text>
+            <Text class="-mt-2 text-caption text-destructive">{t("tunnel.needs_cloudflared")}</Text>
           </If>
         </Sheet>
       </If>
@@ -588,7 +587,7 @@ function PublicSheet() {
             <StepLine s="dns" label={t("tunnel.step_dns", { host: names().host || `${sub()}.${z()?.name ?? ""}` })} />
             <StepLine s="start" label={t("tunnel.step_start")} />
           </View>
-          <Text class="text-[11px] text-text-secondary">{t("tunnel.after")}</Text>
+          <Text class="text-caption text-text-secondary">{t("tunnel.after")}</Text>
           <Err />
         </Sheet>
       </If>
@@ -656,27 +655,27 @@ function RouteDetail() {
           }
         >
           <Group>
-            <FormRow label={t("ts.address")} right={<Text class="text-[12px] leading-4 text-text-secondary" style={MONO}>{routeAddress(route().url)}</Text>} />
-            <FormRow label={t("add.type")} right={<Text class="text-[13px] leading-[18px] text-text-secondary">{t(`kind.${kindOf(route())}`)}</Text>} />
+            <FormRow label={t("ts.address")} right={<Text class="text-small text-text-secondary" style={MONO}>{routeAddress(route().url)}</Text>} />
+            <FormRow label={t("add.type")} right={<Text class="text-body text-text-secondary">{t(`kind.${kindOf(route())}`)}</Text>} />
             <If when={route().type === "private"}>
-              <FormRow label={t("private.network")} right={<Text class="text-[13px] leading-[18px] text-text-secondary">{route().label ?? t("private.other")}</Text>} />
+              <FormRow label={t("private.network")} right={<Text class="text-body text-text-secondary">{route().label ?? t("private.other")}</Text>} />
             </If>
             <If when={route().source}>
-              <FormRow label={t("ts.method")} right={<Text class="text-[13px] leading-[18px] text-text-secondary">{t("routes.via", { app: route().source! })}</Text>} />
+              <FormRow label={t("ts.method")} right={<Text class="text-body text-text-secondary">{t("routes.via", { app: route().source! })}</Text>} />
             </If>
             <FormRow
               label={t("ts.status")}
               right={
-                <View class="flex-row items-center gap-[5px]">
-                  <Dot tone={STATE_TONE[route().state]} size={7} />
-                  <Text class={`text-[13px] leading-[18px] ${route().state === "unreachable" ? "text-destructive" : "text-text-secondary"}`}>{t(`rstate.${route().state}`)}</Text>
+                <View class="flex-row items-center gap-1">
+                  <Dot tone={STATE_TONE[route().state]} size={steps(2)} />
+                  <Text class={`text-body ${route().state === "unreachable" ? "text-destructive" : "text-text-secondary"}`}>{t(`rstate.${route().state}`)}</Text>
                 </View>
               }
               last
             />
           </Group>
           <If when={tested() !== null}>
-            <Text class={`-mt-1.5 text-[11px] ${tested() ? "text-success" : "text-destructive"}`}>{tested() ? t("test.ok") : t("test.fail")}</Text>
+            <Text class={`-mt-2 text-caption ${tested() ? "text-success" : "text-destructive"}`}>{tested() ? t("test.ok") : t("test.fail")}</Text>
           </If>
         </Sheet>
       )}

@@ -24,4 +24,4 @@ run = "nsh run app/App.tsx --target web --port 8790"
 
 [tasks.test]
 description = "Bridge, app and end-to-end tests"
-run = ["cargo test --workspace", "cd app && nsh test .", "cd desktop && nsh test .", "scripts/e2e-app.sh"]
+run = ["node scripts/check-tokens.mjs", "cargo test --workspace", "cd app && nsh test .", "cd desktop && nsh test .", "scripts/e2e-app.sh"]
