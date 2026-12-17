@@ -1,0 +1,185 @@
+# Builds and ships one release or beta (docs/release.md §3), called by release.yml.
+# Each platform runs only once its repository variable is "true", set after its secrets exist:
+#   IOS_ENABLED      APPLE_CERTS_P12, APPLE_CERTS_PASSWORD, IOS_PROFILE, ASC_KEY_ID, ASC_ISSUER_ID,
+#                    ASC_KEY_P8; vars ASC_APP_ID, IOS_SIGN_IDENTITY, TESTFLIGHT_GROUP
+#   MACOS_ENABLED    APPLE_CERTS_P12, APPLE_CERTS_PASSWORD, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8;
+#                    vars MAC_SIGN_IDENTITY
+#   ANDROID_ENABLED  ANDROID_KEYSTORE, ANDROID_KEYSTORE_PASSWORD; vars ANDROID_KEY_ALIAS
+#   WINDOWS_ENABLED  (reserved: the Windows port is in progress)
+# Update manifests and OTA packages also need NSH_RELEASE_KEY, NSH_RELEASE_CERT, NSH_UPDATE_KEY
+# and "updater" in the app's nsh.json; without them those steps are skipped.
+name: Build
+
+on:
+  workflow_call:
+    inputs:
+      build: { type: string, required: true }
+      channel: { type: string, required: true } # release | beta
+      version: { type: string, required: true }
+      store_version: { type: string, required: true }
+      tag: { type: string, required: true }
+      phone_full: { type: boolean, required: true }
+      desktop_full: { type: boolean, required: true }
+
+env:
+  BUILD: ${{ inputs.build }}
+  VERSION: ${{ inputs.version }}
+  TAG: ${{ inputs.tag }}
+  GH_TOKEN: ${{ github.token }}
+  BASE_URL: https://github.com/${{ github.repository }}/releases/download/${{ inputs.tag }}
+
+jobs:
+  ios:
+    if: vars.IOS_ENABLED == 'true' && inputs.phone_full
+    runs-on: macos-latest
+    env:
+      NSH_APP_STORE_KEY_ID: ${{ secrets.ASC_KEY_ID }}
+      NSH_APP_STORE_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
+      NSH_APP_STORE_APP_ID: ${{ vars.ASC_APP_ID }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      - name: Signing
+        env:
+          APPLE_CERTS_P12: ${{ secrets.APPLE_CERTS_P12 }}
+          APPLE_CERTS_PASSWORD: ${{ secrets.APPLE_CERTS_PASSWORD }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+          IOS_PROFILE: ${{ secrets.IOS_PROFILE }}
+        run: |
+          scripts/release/keychain.sh
+          echo "$IOS_PROFILE" | base64 --decode > "$RUNNER_TEMP/app.mobileprovision"
+      - name: Package
+        working-directory: app
+        run: nsh package --target ios --sign "${{ vars.IOS_SIGN_IDENTITY }}" --profile "$RUNNER_TEMP/app.mobileprovision" --app-version "${{ inputs.store_version }}" --build "$BUILD"
+      - name: TestFlight (beta) or App Review (release)
+        working-directory: app
+        run: |
+          ipa=$(ls .nsh/out/*.ipa)
+          if [ "${{ inputs.channel }}" = release ]; then
+            nsh publish ios "$ipa" --submit --release phased
+          else
+            nsh publish ios "$ipa" --testflight-only --beta-group "${{ vars.TESTFLIGHT_GROUP }}"
+          fi
+
+  macos:
+    if: vars.MACOS_ENABLED == 'true' && inputs.desktop_full
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      - name: Signing
+        env:
+          APPLE_CERTS_P12: ${{ secrets.APPLE_CERTS_P12 }}
+          APPLE_CERTS_PASSWORD: ${{ secrets.APPLE_CERTS_PASSWORD }}
+          ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
+        run: scripts/release/keychain.sh
+      - name: Package (Developer ID, both processors)
+        working-directory: desktop
+        run: nsh package --target macos --arch universal --sign "${{ vars.MAC_SIGN_IDENTITY }}" --app-version "$VERSION" --build "$BUILD" -o "$RUNNER_TEMP/out"
+      - name: Notarize
+        run: |
+          cd "$RUNNER_TEMP/out"
+          ditto -c -k --keepParent Oarlo.app notarize.zip
+          xcrun notarytool submit notarize.zip --key "$NSH_APP_STORE_PRIVATE_KEY" --key-id "${{ secrets.ASC_KEY_ID }}" --issuer "${{ secrets.ASC_ISSUER_ID }}" --wait
+          xcrun stapler staple Oarlo.app
+          # Archived again after stapling: the update manifest records the archive's SHA-256.
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          tar -czf "$GITHUB_WORKSPACE/dist/Oarlo-$VERSION-macos-universal.tar.gz" Oarlo.app
+          ditto -c -k --keepParent Oarlo.app "$GITHUB_WORKSPACE/dist/Oarlo-$VERSION-macos.zip"
+      - name: Update manifest
+        id: manifest
+        env:
+          NSH_UPDATE_KEY: ${{ secrets.NSH_UPDATE_KEY }}
+        run: |
+          if [ -z "$NSH_UPDATE_KEY" ] || ! jq -e .updater desktop/nsh.json >/dev/null; then
+            echo "::notice::No update manifest: set up \"updater\" and the NSH keys (docs/release.md §6)"
+            exit 0
+          fi
+          printf '%s\n' "$NSH_UPDATE_KEY" > "$RUNNER_TEMP/update.secret"
+          scripts/release/notes.sh > "$RUNNER_TEMP/notes.md"
+          nsh update-manifest "dist/Oarlo-$VERSION-macos-universal.tar.gz" --entry desktop --key "$RUNNER_TEMP/update.secret" --notes "$RUNNER_TEMP/notes.md" --base-url "$BASE_URL" -o "$RUNNER_TEMP/m"
+          mv "$RUNNER_TEMP/m/latest.json" dist/desktop.json
+          mv "$RUNNER_TEMP/m/latest.json.sig" dist/desktop.json.sig
+          echo "files=dist/desktop.json dist/desktop.json.sig" >> "$GITHUB_OUTPUT"
+      - name: GitHub Release
+        run: scripts/release/upload.sh dist/Oarlo-*.tar.gz dist/Oarlo-*.zip ${{ steps.manifest.outputs.files }}
+
+  android:
+    if: vars.ANDROID_ENABLED == 'true' && inputs.phone_full
+    runs-on: ubuntu-latest
+    # Not run on a device yet (docs/release.md §7): a failure here does not stop the release.
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      - run: rustup target add aarch64-linux-android armv7-linux-androideabi
+      - name: Package (an APK for the website; no Google Play for now)
+        working-directory: app
+        env:
+          NSH_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE }}
+        run: |
+          export ANDROID_NDK_HOME="$ANDROID_NDK_LATEST_HOME"
+          echo "$ANDROID_KEYSTORE" | base64 --decode > "$RUNNER_TEMP/release.jks"
+          nsh package --target android --format apk --keystore "$RUNNER_TEMP/release.jks" --key-alias "${{ vars.ANDROID_KEY_ALIAS }}" --app-version "$VERSION" --build "$BUILD" -o "$RUNNER_TEMP/out"
+          mkdir -p "$GITHUB_WORKSPACE/dist"
+          mv "$RUNNER_TEMP"/out/*.apk "$GITHUB_WORKSPACE/dist/Oarlo-$VERSION-android.apk"
+      - name: GitHub Release
+        run: scripts/release/upload.sh dist/Oarlo-*-android.apk
+
+  windows:
+    # Reserved for the Windows port (bridge/ still uses Unix sockets): fill in, then set WINDOWS_ENABLED.
+    if: vars.WINDOWS_ENABLED == 'true' && inputs.desktop_full
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: jdx/mise-action@v2
+      - name: Package
+        working-directory: desktop
+        run: nsh package --target windows --app-version "$VERSION" --build "$BUILD" -o "$RUNNER_TEMP/out"
+      - name: GitHub Release
+        run: |
+          mkdir -p dist
+          mv "$RUNNER_TEMP"/out/*.zip "dist/Oarlo-$VERSION-windows-x86_64.zip"
+          scripts/release/upload.sh dist/Oarlo-*-windows-*.zip
+
+  # A release whose app changed only in TSX: a signed package that installed apps run from their
+  # next start, iOS and Android included, with no store review (docs/release.md §3.1).
+  ota:
+    if: inputs.channel == 'release' && (!inputs.phone_full || !inputs.desktop_full)
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        app: [app, desktop]
+    steps:
+      - uses: actions/checkout@v4
+      - id: wanted
+        run: |
+          full=${{ matrix.app == 'app' && inputs.phone_full || matrix.app == 'desktop' && inputs.desktop_full }}
+          echo "go=$([ "$full" = false ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
+      - if: steps.wanted.outputs.go == 'true'
+        uses: jdx/mise-action@v2
+      - name: Package and manifest
+        if: steps.wanted.outputs.go == 'true'
+        env:
+          NSH_RELEASE_KEY: ${{ secrets.NSH_RELEASE_KEY }}
+          NSH_RELEASE_CERT: ${{ secrets.NSH_RELEASE_CERT }}
+          NSH_UPDATE_KEY: ${{ secrets.NSH_UPDATE_KEY }}
+          APP: ${{ matrix.app }}
+        run: |
+          name=$([ "$APP" = app ] && echo phone || echo desktop)
+          k="$RUNNER_TEMP/keys"
+          mkdir -p "$k" dist
+          printf '%s\n' "$NSH_RELEASE_KEY" > "$k/release.secret"
+          printf '%s\n' "$NSH_RELEASE_CERT" > "$k/release.cert"
+          printf '%s\n' "$NSH_UPDATE_KEY" > "$k/update.secret"
+          scripts/release/notes.sh > "$RUNNER_TEMP/notes.md"
+          pkg="$GITHUB_WORKSPACE/dist/$name-$BUILD.nshpkg"
+          (cd "$APP" && nsh publish --key "$k/release.secret" --cert "$k/release.cert" --app-version "$VERSION" --build "$BUILD" -o "$pkg")
+          nsh update-manifest --entry "$APP" --package "$pkg" --key "$k/update.secret" --notes "$RUNNER_TEMP/notes.md" --base-url "$BASE_URL" -o "$RUNNER_TEMP/m"
+          mv "$RUNNER_TEMP/m/latest.json" "dist/$name.json"
+          mv "$RUNNER_TEMP/m/latest.json.sig" "dist/$name.json.sig"
+          scripts/release/upload.sh "$pkg" "dist/$name.json" "dist/$name.json.sig"

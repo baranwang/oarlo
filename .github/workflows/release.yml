@@ -1,0 +1,75 @@
+# Every push to main (docs/release.md): release-please keeps the release PR up to date; merging it
+# tags a release, which builds and ships the release; any other push ships a beta build.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      build_offset:
+        description: Added to the build number (when a build number was already taken)
+        default: "0"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  please:
+    runs-on: ubuntu-latest
+    outputs:
+      released: ${{ steps.rp.outputs.release_created }}
+      tag: ${{ steps.rp.outputs.tag_name }}
+      version: ${{ steps.rp.outputs.version }}
+    steps:
+      - id: rp
+        uses: googleapis/release-please-action@v4
+        with:
+          # A token of your own lets the release PR run CI; GitHub's own token does not trigger workflows.
+          token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
+          config-file: release-please-config.json
+          manifest-file: .release-please-manifest.json
+
+  numbers:
+    needs: please
+    runs-on: ubuntu-latest
+    outputs:
+      build: ${{ steps.n.outputs.build }}
+      channel: ${{ steps.n.outputs.channel }}
+      version: ${{ steps.n.outputs.version }}
+      store_version: ${{ steps.n.outputs.store_version }}
+      tag: ${{ steps.n.outputs.tag }}
+      phone_full: ${{ steps.n.outputs.phone_full }}
+      desktop_full: ${{ steps.n.outputs.desktop_full }}
+      skip: ${{ steps.n.outputs.skip }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: n
+        env:
+          RELEASED: ${{ needs.please.outputs.released }}
+          TAG: ${{ needs.please.outputs.tag }}
+          VERSION: ${{ needs.please.outputs.version }}
+          BUILD_OFFSET: ${{ inputs.build_offset || vars.BUILD_OFFSET || '0' }}
+        shell: bash
+        run: scripts/release/numbers.sh | tee -a "$GITHUB_OUTPUT"
+
+  build:
+    needs: numbers
+    if: needs.numbers.outputs.skip != 'true'
+    uses: ./.github/workflows/build.yml
+    with:
+      build: ${{ needs.numbers.outputs.build }}
+      channel: ${{ needs.numbers.outputs.channel }}
+      version: ${{ needs.numbers.outputs.version }}
+      store_version: ${{ needs.numbers.outputs.store_version }}
+      tag: ${{ needs.numbers.outputs.tag }}
+      phone_full: ${{ needs.numbers.outputs.phone_full == 'true' }}
+      desktop_full: ${{ needs.numbers.outputs.desktop_full == 'true' }}
+    secrets: inherit

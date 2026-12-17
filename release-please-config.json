@@ -1,0 +1,20 @@
+{
+  "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
+  "bootstrap-sha": "d0196cdee5a5bb77e6d105875041041c3c89f2ac",
+  "include-component-in-tag": false,
+  "packages": {
+    ".": {
+      "release-type": "simple",
+      "package-name": "oarlo",
+      "changelog-path": "CHANGELOG.md",
+      "extra-files": [
+        { "type": "json", "path": "app/nsh.json", "jsonpath": "$.version" },
+        { "type": "json", "path": "desktop/nsh.json", "jsonpath": "$.version" },
+        { "type": "json", "path": "claude-plugin/.claude-plugin/plugin.json", "jsonpath": "$.version" },
+        { "type": "toml", "path": "bridge/Cargo.toml", "jsonpath": "$.package.version" },
+        { "type": "toml", "path": "app/ext/oarlo-app/Cargo.toml", "jsonpath": "$.package.version" },
+        { "type": "toml", "path": "desktop/ext/oarlo-desktop/Cargo.toml", "jsonpath": "$.package.version" }
+      ]
+    }
+  }
+}
