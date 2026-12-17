@@ -10,7 +10,9 @@
 use crate::{
     activity,
     claude::{self, Answer},
-    codex, host, server, setup, tunnel,
+    codex, host,
+    ipc::{self, Stream},
+    server, setup, tunnel,
 };
 use serde_json::{Map, Value, json};
 use std::{
@@ -18,10 +20,6 @@ use std::{
     fs,
     io::{self, BufRead, BufReader, ErrorKind, Read, Seek, SeekFrom, Write},
     net::SocketAddr,
-    os::unix::{
-        fs::{DirBuilderExt, PermissionsExt},
-        net::{UnixListener, UnixStream},
-    },
     path::{Path, PathBuf},
     sync::{
         Arc, Mutex,
@@ -63,6 +61,7 @@ pub struct Session {
     // Claude
     pub transcript_path: String,
     pub inbox: Option<String>,
+    pub inbox_token: Option<String>,
     /// Bytes of the transcript already turned into `message` events.
     pub offset: u64,
     // Codex
@@ -80,6 +79,7 @@ impl Session {
             updated: now(),
             transcript_path: String::new(),
             inbox: None,
+            inbox_token: None,
             offset: 0,
             turn: None,
             subscribed: false,
@@ -282,6 +282,7 @@ impl State {
             .filter(|(_, s)| s.agent == Agent::Claude)
             .map(|(id, s)| {
                 let v = json!({"cwd": s.cwd, "title": s.title, "transcript_path": s.transcript_path, "inbox": s.inbox,
+                               "inbox_token": s.inbox_token,
                                "status": s.status, "updated": s.updated, "offset": s.offset});
                 (id.clone(), v)
             })
@@ -306,6 +307,7 @@ impl State {
             s.title = v["title"].as_str().unwrap_or_default().into();
             s.transcript_path = v["transcript_path"].as_str().unwrap_or_default().into();
             s.inbox = v["inbox"].as_str().map(Into::into);
+            s.inbox_token = v["inbox_token"].as_str().map(Into::into);
             // A hook that was waiting died with the old daemon.
             s.status = if v["status"] == "working" {
                 "working".into()
@@ -354,7 +356,7 @@ impl Options {
     /// `host::listen_addrs`. `OARLO_CODEX_SOCKET` and `OARLO_LISTEN` (comma-separated
     /// addresses) override them.
     pub fn from_env() -> Options {
-        let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_default());
+        let home = std::env::home_dir().unwrap_or_default();
         // `OARLO_CODEX_SOCKET=off` leaves Codex out; another path points at another app-server.
         let codex_sock = match std::env::var("OARLO_CODEX_SOCKET") {
             Ok(v) if v == "off" => None,
@@ -382,21 +384,7 @@ impl Options {
 /// Listens on `sock` until the process ends. Errors if another daemon is already there.
 pub fn serve(sock: &Path, opts: Options) -> io::Result<()> {
     let home = sock.parent().unwrap_or(Path::new(".")).to_path_buf();
-    fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(&home)?;
-    if sock.exists() {
-        if UnixStream::connect(sock).is_ok() {
-            return Err(io::Error::new(
-                ErrorKind::AddrInUse,
-                "a bridge daemon is already running",
-            ));
-        }
-        fs::remove_file(sock)?; // stale socket of a dead daemon
-    }
-    let listener = UnixListener::bind(sock)?;
-    fs::set_permissions(sock, fs::Permissions::from_mode(0o600))?;
+    let listener = ipc::listen(sock)?;
     let mut state = State {
         home: home.clone(),
         sessions: BTreeMap::new(),
@@ -435,7 +423,7 @@ pub fn serve(sock: &Path, opts: Options) -> io::Result<()> {
     Ok(())
 }
 
-fn handle(conn: UnixStream, st: &Shared) -> io::Result<()> {
+fn handle(conn: Stream, st: &Shared) -> io::Result<()> {
     let mut line = String::new();
     BufReader::new(&conn).read_line(&mut line)?;
     let req: Value =
@@ -816,7 +804,7 @@ pub fn dispatch(st: &Shared, req: &Value) -> Value {
     }
 }
 
-fn on_hook(st: &Shared, req: &Value, conn: &UnixStream) -> Value {
+fn on_hook(st: &Shared, req: &Value, conn: &Stream) -> Value {
     let ev = &req["event"];
     let (Some(sid), Some(name)) = (ev["session_id"].as_str(), ev["hook_event_name"].as_str())
     else {
@@ -842,6 +830,7 @@ fn on_hook(st: &Shared, req: &Value, conn: &UnixStream) -> Value {
     }
     if let Some(i) = req["inbox"].as_str() {
         s.inbox = Some(i.into());
+        s.inbox_token = req["inbox_token"].as_str().map(Into::into);
     }
     if is_new {
         // Stream only what is written from now on; `history` covers the past.
@@ -929,7 +918,7 @@ fn wait_answer(
     st: &Shared,
     id: u64,
     rx: &mpsc::Receiver<Option<Answer>>,
-    conn: &UnixStream,
+    conn: &Stream,
     tool: &str,
     input: &Value,
 ) -> Value {
@@ -947,7 +936,7 @@ fn wait_answer(
 }
 
 /// The hook sends one line and then only waits, so a readable end of stream means it died.
-fn hook_gone(conn: &UnixStream) -> bool {
+fn hook_gone(conn: &Stream) -> bool {
     if conn.set_nonblocking(true).is_err() {
         return false;
     }
@@ -1014,7 +1003,7 @@ fn watch(st: &Shared) {
             };
             for (sid, inbox) in inboxes {
                 let mut g = st.lock().unwrap();
-                if UnixStream::connect(&inbox).is_err() && !g.plugin_live(&sid) {
+                if !ipc::inbox_live(&inbox) && !g.plugin_live(&sid) {
                     g.end_session(&sid);
                 }
             }
@@ -1129,7 +1118,7 @@ fn on_send(st: &Shared, req: &Value) -> Value {
     }
     drop(g);
     match s.inbox {
-        Some(inbox) => match claude::send_to_inbox(&inbox, text) {
+        Some(inbox) => match claude::send_to_inbox(&inbox, s.inbox_token.as_deref(), text) {
             Ok(()) => json!({"ok": true, "via": "socket"}),
             Err(e) => err(format!(
                 "could not reach the session ({e}); it may have exited"

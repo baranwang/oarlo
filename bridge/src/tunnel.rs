@@ -13,15 +13,14 @@
 //! (The design's sign-in with Cloudflare OAuth needs an OAuth app of Oarlo's own,
 //! registered with Cloudflare and a verified domain: not available yet.)
 //!
-//! HTTP goes through `curl`, which every Mac and most Linux hosts have.
+//! HTTP goes through `curl`, which every Mac, Windows 10+ and most Linux hosts have.
 use crate::host;
 use serde_json::{Value, json};
 use std::{
     fs,
     io::Write,
-    os::unix::fs::OpenOptionsExt,
     path::{Path, PathBuf},
-    process::{Child, Command, Stdio},
+    process::{Child, Stdio},
     sync::{Arc, Mutex},
     thread,
     time::{Duration, Instant},
@@ -46,11 +45,10 @@ pub fn config(home: &Path) -> Value {
 fn save(home: &Path, v: &Value) -> Result<(), String> {
     let p = path(home);
     let tmp = p.with_extension("tmp");
-    let mut f = fs::OpenOptions::new()
+    let mut f = crate::ipc::private_file()
         .write(true)
         .create(true)
         .truncate(true)
-        .mode(0o600)
         .open(&tmp)
         .map_err(|e| e.to_string())?;
     f.write_all(v.to_string().as_bytes())
@@ -110,11 +108,11 @@ pub fn probe(url: &str) -> bool {
     let http = url
         .replacen("wss://", "https://", 1)
         .replacen("ws://", "http://", 1);
-    Command::new("curl")
+    crate::ipc::command("curl")
         .args([
             "-s",
             "-o",
-            "/dev/null",
+            if cfg!(windows) { "NUL" } else { "/dev/null" },
             "-w",
             "%{http_code}",
             "--max-time",
@@ -176,7 +174,7 @@ pub fn supervise(home: PathBuf, health: Arc<Mutex<Health>>) {
             if let (None, Some(t)) = (&child, &token) {
                 match cloudflared() {
                     None => err = Some("cloudflared_missing".to_string()),
-                    Some(bin) => match Command::new(bin)
+                    Some(bin) => match crate::ipc::command(bin)
                         .args(["tunnel", "--no-autoupdate", "run", "--token", t])
                         .stdin(Stdio::null())
                         .stdout(Stdio::null())
@@ -225,7 +223,7 @@ pub fn recheck(health: &Arc<Mutex<Health>>) {
 // ---- Cloudflare API ----
 
 fn cf(token: &str, method: &str, path: &str, body: Option<&Value>) -> Result<Value, String> {
-    let mut cmd = Command::new("curl");
+    let mut cmd = crate::ipc::command("curl");
     cmd.args([
         "-s",
         "--max-time",

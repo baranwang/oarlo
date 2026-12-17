@@ -44,19 +44,27 @@ pub fn encode(s: &str) -> String {
         .collect()
 }
 
+const CLI: &str = if cfg!(windows) { "oarlo.exe" } else { "oarlo" };
+
 /// The plugin's hooks run `$HOME/.oarlo/bin/oarlo` (and do nothing without it).
 pub fn bin_link() -> Result<PathBuf, String> {
-    let home = std::env::var_os("HOME").ok_or("HOME is not set")?;
-    Ok(PathBuf::from(home).join(".oarlo/bin/oarlo"))
+    let home = std::env::home_dir().ok_or("no home folder")?;
+    Ok(home.join(".oarlo/bin").join(CLI))
 }
 
-/// The `oarlo` CLI the hooks should run: the linked one, else this checkout's build.
+/// The `oarlo` CLI the hooks should run: one packaged with the app (in `bin/` beside it, as
+/// Windows takes `oarlo.exe` and `Oarlo.exe` for the same file), the linked one, else this
+/// checkout's build.
 pub fn find_cli() -> Option<PathBuf> {
     let checkout = Path::new(env!("CARGO_MANIFEST_DIR")).join("..");
+    let packaged = std::env::current_exe()
+        .ok()
+        .and_then(|e| Some(e.parent()?.join("bin").join(CLI)));
     let candidates = [
+        packaged,
         bin_link().ok(),
-        Some(checkout.join("target/release/oarlo")),
-        Some(checkout.join("target/debug/oarlo")),
+        Some(checkout.join("target/release").join(CLI)),
+        Some(checkout.join("target/debug").join(CLI)),
     ];
     // A link counts only while it leads to a real binary.
     candidates
@@ -77,7 +85,7 @@ fn plugin_source() -> String {
 }
 
 fn claude(config_dir: Option<&str>, args: &[&str]) -> Result<(), String> {
-    let mut cmd = Command::new("claude");
+    let mut cmd = crate::ipc::command("claude");
     cmd.arg("plugin").args(args).stdout(Stdio::null());
     if let Some(dir) = config_dir {
         cmd.env("CLAUDE_CONFIG_DIR", dir);
@@ -102,9 +110,17 @@ fn claude(config_dir: Option<&str>, args: &[&str]) -> Result<(), String> {
 pub fn install(config_dir: Option<&str>, from: Option<&str>, cli: &Path) -> Result<(), String> {
     let link = bin_link()?;
     std::fs::create_dir_all(link.parent().unwrap()).map_err(|e| e.to_string())?;
-    let _ = std::fs::remove_file(&link);
-    std::os::unix::fs::symlink(cli, &link)
-        .map_err(|e| format!("cannot link {}: {e}", link.display()))?;
+    // Already there (Windows: `cli` is the copy itself, which removing would destroy).
+    if link.canonicalize().ok() != cli.canonicalize().ok() {
+        let _ = std::fs::remove_file(&link);
+        #[cfg(unix)]
+        let linked = std::os::unix::fs::symlink(cli, &link);
+        // shortcut: a copy, as symlinks need Developer Mode; an updated app refreshes it only
+        // when "Install" runs again.
+        #[cfg(windows)]
+        let linked = std::fs::copy(cli, &link).map(drop);
+        linked.map_err(|e| format!("cannot link {}: {e}", link.display()))?;
+    }
     let source = from.map_or_else(plugin_source, str::to_string);
     claude(
         config_dir,
@@ -154,11 +170,14 @@ pub fn chatgpt_private() -> bool {
 /// app's CODEX_APP_SERVER_WS_URL variable, which is not a documented setting.
 /// Refuses while a Codex thread was active in the last 5 minutes unless `force`.
 pub fn codex_desktop(force: bool) -> Result<(), String> {
+    if !cfg!(target_os = "macos") {
+        return Err("connecting the ChatGPT desktop app works on macOS only for now".into());
+    }
     let home = std::env::var("HOME").map_err(|_| "HOME is not set")?;
     if !force && codex_busy(&Path::new(&home).join(".codex/sessions")) {
         return Err("a Codex thread was active in the last 5 minutes; restarting ChatGPT could interrupt it. Try again when it is done.".into());
     }
-    if !quiet_ok(Command::new("codex").args(["app-server", "daemon", "start"])) {
+    if !quiet_ok(crate::ipc::command("codex").args(["app-server", "daemon", "start"])) {
         return Err("`codex app-server daemon start` failed; is the Codex CLI installed?".into());
     }
     if chatgpt_running() {
@@ -184,7 +203,7 @@ pub fn codex_desktop(force: bool) -> Result<(), String> {
 
 /// The agents' setup on this host, for the desktop's Agents page.
 pub fn agents() -> serde_json::Value {
-    let home = std::env::var("HOME").unwrap_or_default();
+    let home = std::env::home_dir().unwrap_or_default();
     serde_json::json!({
         "claude": {"plugin": bin_link().is_ok_and(|l| l.exists()), "cli": crate::host::on_path("claude")},
         "chatgpt": {

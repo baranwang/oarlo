@@ -1,6 +1,7 @@
 //! Claude Code formats: hook output, the session inbox socket and transcripts.
+use crate::ipc;
 use serde_json::{Map, Value, json};
-use std::{fs, io, io::Write, os::unix::net::UnixStream, path::Path};
+use std::{fs, io, path::Path};
 
 /// What the phone decided for a pending permission request, question or plan.
 #[derive(Debug, PartialEq)]
@@ -61,9 +62,12 @@ pub fn permission_output(tool_name: &str, tool_input: &Value, answer: &Answer) -
 
 /// Delivers a user message to a live session without the plugin. Claude shows it as
 /// "Message from another session" and the model sees a wrapper saying it is not from
-/// the user. macOS/Linux only (Windows uses a named pipe).
-pub fn send_to_inbox(sock: &str, text: &str) -> io::Result<()> {
-    let mut conn = UnixStream::connect(sock)?;
+/// the user. With the session's `token` the first line authenticates (required on Windows).
+pub fn send_to_inbox(sock: &str, token: Option<&str>, text: &str) -> io::Result<()> {
+    let mut conn = ipc::connect_inbox(sock)?;
+    if let Some(t) = token {
+        writeln!(conn, "{}", json!({"type": "auth", "token": t}))?;
+    }
     writeln!(
         conn,
         "{}",

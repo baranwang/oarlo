@@ -3,7 +3,7 @@
 use nsh_core::prelude::*;
 use oarlo::{daemon, ipc, setup};
 use serde_json::{Value, json};
-use std::{os::unix::net::UnixStream, thread, time::Duration};
+use std::{thread, time::Duration};
 
 /// The bridge, from the tray panel.
 #[module]
@@ -70,7 +70,7 @@ fn components(components: &nsh_platform_macos::Components) {
 }
 
 fn running() -> bool {
-    UnixStream::connect(ipc::socket_path()).is_ok()
+    ipc::connect(&ipc::socket_path()).is_ok()
 }
 
 fn start() -> Result<String, String> {

@@ -4,6 +4,7 @@ version = "0.1.0"
 edition = "2024"
 
 [dependencies]
+getrandom = "0.4"
 hex = "0.4"
 hmac = "0.12"
 if-addrs = "0.16.0"
@@ -11,6 +12,10 @@ qrcode = { version = "0.15.0", default-features = false }
 serde_json = "1"
 sha2 = "0.10"
 tungstenite = { version = "0.30.0", default-features = false, features = ["handshake"] }
+
+# Windows: AF_UNIX sockets (Windows 10 1803+), which std only has on Unix.
+[target.'cfg(windows)'.dependencies]
+uds_windows = "1.2"
 
 [dev-dependencies]
 tempfile = "3"

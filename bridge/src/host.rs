@@ -12,11 +12,9 @@ use serde_json::{Value, json};
 use sha2::Sha256;
 use std::{
     fs,
-    io::{self, Read, Write},
+    io::{self, Write},
     net::{IpAddr, Ipv4Addr, SocketAddr},
-    os::unix::fs::OpenOptionsExt,
     path::Path,
-    process::Command,
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -28,22 +26,8 @@ const CODE_ATTEMPTS: u32 = 5;
 
 pub fn random_hex(bytes: usize) -> String {
     let mut b = vec![0u8; bytes];
-    if fs::File::open("/dev/urandom")
-        .and_then(|mut f| f.read_exact(&mut b))
-        .is_err()
-    {
-        // Never expected on macOS or Linux; fall back to the clock rather than fail.
-        let n = SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .map_or(0, |d| d.as_nanos());
-        b = n
-            .to_le_bytes()
-            .iter()
-            .cycle()
-            .take(bytes)
-            .copied()
-            .collect();
-    }
+    // Credentials come from this: no weaker fallback when the system has no randomness.
+    getrandom::fill(&mut b).expect("the system has no random source");
     hex::encode(b)
 }
 
@@ -55,11 +39,10 @@ fn now() -> u64 {
 
 fn write_private(path: &Path, text: &str) -> io::Result<()> {
     let tmp = path.with_extension("tmp");
-    let mut f = fs::OpenOptions::new()
+    let mut f = crate::ipc::private_file()
         .write(true)
         .create(true)
         .truncate(true)
-        .mode(0o600)
         .open(&tmp)?;
     f.write_all(text.as_bytes())?;
     fs::rename(tmp, path)
@@ -73,7 +56,7 @@ fn read_json(path: &Path) -> Value {
 }
 
 fn run(cmd: &str, args: &[&str]) -> Option<String> {
-    let out = Command::new(cmd).args(args).output().ok()?;
+    let out = crate::ipc::command(cmd).args(args).output().ok()?;
     let s = String::from_utf8_lossy(&out.stdout).trim().to_string();
     (out.status.success() && !s.is_empty()).then_some(s)
 }
@@ -137,8 +120,17 @@ pub fn system() -> String {
 
 /// Whether `cmd` is on PATH.
 pub fn on_path(cmd: &str) -> bool {
+    // Windows: `claude.exe` from the installer, `claude.cmd` from npm.
+    let names: &[&str] = if cfg!(windows) {
+        &[".exe", ".cmd"]
+    } else {
+        &[""]
+    };
     std::env::var_os("PATH")
-        .map(|p| std::env::split_paths(&p).any(|d| d.join(cmd).is_file()))
+        .map(|p| {
+            std::env::split_paths(&p)
+                .any(|d| names.iter().any(|x| d.join(format!("{cmd}{x}")).is_file()))
+        })
         .unwrap_or(false)
 }
 
@@ -227,7 +219,7 @@ pub fn listen_addrs(port: u16) -> Vec<SocketAddr> {
 /// Which app put this Mac on its private network, when it can be told: "Surge", "Tailscale".
 pub fn private_source() -> Option<&'static str> {
     let running = |args: &[&str]| {
-        Command::new("pgrep")
+        crate::ipc::command("pgrep")
             .args(args)
             .output()
             .is_ok_and(|o| o.status.success())

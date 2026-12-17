@@ -2,7 +2,6 @@ use oarlo::{daemon, hook, ipc, setup};
 use serde_json::{Map, Value, json};
 use std::{
     io::{BufRead, BufReader, Write},
-    os::unix::net::UnixStream,
     process::exit,
 };
 
@@ -175,7 +174,7 @@ fn call(req: Value) -> Result<(), String> {
 }
 
 fn watch() -> Result<(), String> {
-    let mut conn = UnixStream::connect(ipc::socket_path()).map_err(daemon_error)?;
+    let mut conn = ipc::connect(&ipc::socket_path()).map_err(daemon_error)?;
     writeln!(conn, "{}", json!({"op": "subscribe"})).map_err(|e| e.to_string())?;
     for line in BufReader::new(conn).lines() {
         println!("{}", line.map_err(|e| e.to_string())?);
@@ -278,7 +277,7 @@ fn tunnel_setup() -> Result<(), String> {
         "Create an API token for Oarlo in your browser (Cloudflare Tunnel: Edit, DNS: Edit, Zone: Read are filled in):"
     );
     println!("  {}", oarlo::tunnel::TOKEN_LINK);
-    let _ = std::process::Command::new("open")
+    let _ = std::process::Command::new(if cfg!(windows) { "explorer" } else { "open" })
         .arg(oarlo::tunnel::TOKEN_LINK)
         .status();
     let token = ask("Paste the token here: ")?;
