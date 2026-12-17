@@ -190,3 +190,19 @@ test("routes: a private network added by hand names its network (Surge Ponte: na
   await app.press("id:route-add");
   expect(calls).toContainEqual({ op: "route_add", body: { url: "ws://my-mac.sgponte:7600", kind: "private", network: "Surge Ponte" } });
 });
+
+test("routes: a route added by hand can be edited, from its details", async () => {
+  const s = base();
+  s.routes.splice(1, 0, { type: "private", url: "ws://10.147.17.3:7600", label: "ZeroTier", manual: true, off: false, state: "available" });
+  const calls: any[] = [];
+  const app = await open("./views.tsx", opts(s, calls));
+  await app.press("id:nav-routes");
+  await app.press("id:route-ws://10.147.17.3:7600");
+  await app.waitFor("id:route-detail");
+  await app.press("id:detail-edit");
+  await app.waitFor("id:private-panel");
+  await app.clear("id:route-address");
+  await app.type("id:route-address", "10.147.17.9");
+  await app.press("id:route-add");
+  expect(calls).toContainEqual({ op: "route_edit", body: { url: "ws://10.147.17.3:7600", new_url: "ws://10.147.17.9:7600", kind: "private", network: "ZeroTier" } });
+});

@@ -458,7 +458,7 @@ fn handle(conn: UnixStream, st: &Shared) -> io::Result<()> {
 
 /// Ops only this host's own user can make, through the control socket (mode 600):
 /// devices never reach them.
-const LOCAL_OPS: [&str; 20] = [
+const LOCAL_OPS: [&str; 21] = [
     "status",
     "pair_code",
     "devices",
@@ -467,6 +467,7 @@ const LOCAL_OPS: [&str; 20] = [
     "routes",
     "route_add",
     "route_remove",
+    "route_edit",
     "route_set",
     "route_order",
     "route_test",
@@ -654,6 +655,19 @@ fn local(st: &Shared, req: &Value) -> Value {
             req["kind"]
                 .as_str()
                 .or((req["public"] == true).then_some("public")),
+            req["network"].as_str(),
+        ) {
+            Ok(r) => {
+                host_changed(st);
+                json!({"ok": true, "route": r})
+            }
+            Err(e) => err(e),
+        },
+        Some("route_edit") => match host::edit_route(
+            &home,
+            req["url"].as_str().unwrap_or(""),
+            req["new_url"].as_str().unwrap_or(""),
+            req["kind"].as_str(),
             req["network"].as_str(),
         ) {
             Ok(r) => {

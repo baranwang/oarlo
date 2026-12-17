@@ -13,7 +13,7 @@ import {
   ProblemRow, RouteIcon, routeAddress, routeTitle, routeTypeText, Sheet, SheetWindow, Spinner, Toggle, type Tone,
 } from "./ui";
 
-type Panel = null | "private" | "public" | "detail";
+type Panel = null | "private" | "public" | "detail" | "edit";
 export const panel = signal<Panel>(null);
 /** The route the detail sheet shows. */
 const detailUrl = signal<string | null>(null);
@@ -66,6 +66,11 @@ async function removeRoute(r: Route) {
 const openDetail = (r: Route) => {
   detailUrl.set(r.url);
   panel.set("detail");
+};
+/** Edits a route added by hand: the sheet it was added with, filled in. */
+const openEdit = (r: Route) => {
+  detailUrl.set(r.url);
+  panel.set("edit");
 };
 
 /** Route Row (148:390): icon, name and note, address (mono 12/16), status dot and word, then a switch or a chevron. */
@@ -137,6 +142,7 @@ function KindGroup(props: { kind: Kind }) {
                 void Menu.popup(
                   [
                     { label: t("routes.details"), onSelect: () => openDetail(r()) },
+                    r().manual && { label: t("routes.edit"), onSelect: () => openEdit(r()) },
                     { type: "separator" as const },
                     { label: t("routes.move_up"), disabled: i() === 0, onSelect: () => void move(r().url, -1) },
                     { label: t("routes.move_down"), disabled: i() === routes().length - 1, onSelect: () => void move(r().url, 1) },
@@ -205,6 +211,12 @@ export function RoutesPage() {
             <If when={panel() === "detail"}>
               <RouteDetail />
             </If>
+            <If when={panel() === "edit"}>
+              {(() => {
+                const r = (state()?.routes ?? []).find((x) => x.url === detailUrl());
+                return r ? r.type === "private" ? <PrivateSheet edit={r} /> : <PublicAddressSheet edit={r} /> : null;
+              })()}
+            </If>
           </>
         )}
       </SheetWindow>
@@ -242,9 +254,11 @@ const PLACEHOLDER: Record<Network, string> = { Tailscale: "my-mac / 100.64.0.1",
  * joins (its client makes an interface) shows up by itself; this is for one that doesn't, such as an
  * app that runs the network inside itself, or Surge Ponte (`<name>.sgponte`).
  */
-function PrivateSheet() {
-  const net = signal<Network>(privateNet());
-  const address = signal("");
+function PrivateSheet(props: { edit?: Route }) {
+  const was = props.edit;
+  const wasNet = (): Network => (was && (NETWORKS as string[]).includes(was.label ?? "") ? (was.label as Network) : was ? "other" : privateNet());
+  const net = signal<Network>(wasNet());
+  const address = signal(was ? (wasNet() === "Surge Ponte" ? routeAddress(was.url).replace(/\.sgponte(:\d+)?$/, "") : routeAddress(was.url)) : "");
   const error = signal<string | null>(null);
   const tested = signal<boolean | null>(null);
   const busy = signal(false);
@@ -271,21 +285,24 @@ function PrivateSheet() {
     busy.set(false);
   };
   const add = async () => {
-    const e = await act("route_add", { url: url(), kind: "private", network: net() === "other" ? undefined : net() });
+    const network = net() === "other" ? undefined : net();
+    const e = was
+      ? await act("route_edit", { url: was.url, new_url: url(), kind: "private", network })
+      : await act("route_add", { url: url(), kind: "private", network });
     if (e) return error.set(e);
     panel.set(null);
   };
   return (
     <Sheet
       testID="private-panel"
-      title={t("private.title")}
-      intro={t("private.intro")}
+      title={was ? t("routes.edit_title") : t("private.title")}
+      intro={was ? undefined : t("private.intro")}
       footer={
         <>
           <Button label={t("common.test")} loading={busy()} disabled={!valid()} onPress={() => void test()} testID="route-test" />
           <Spacer />
           <Cancel />
-          <Button label={t("common.add")} kind="prominent" disabled={!valid()} onPress={() => void add()} testID="route-add" />
+          <Button label={was ? t("common.save") : t("common.add")} kind="prominent" disabled={!valid()} onPress={() => void add()} testID="route-add" />
         </>
       }
     >
@@ -334,6 +351,39 @@ function PrivateSheet() {
       </If>
       <If when={error()}>
         <Text class="-mt-2 text-[11px] text-destructive">{error()}</Text>
+      </If>
+    </Sheet>
+  );
+}
+
+/** Editing a public address added by hand (a tunnel the user runs, or their own server). */
+function PublicAddressSheet(props: { edit: Route }) {
+  const address = signal(props.edit.url.replace(/^wss:\/\//, "https://"));
+  const error = signal<string | null>(null);
+  const url = () => address().trim().replace(/\/+$/, "").replace(/^https:\/\//i, "wss://").replace(/^(?!wss?:\/\/)/, "wss://");
+  const insecure = () => /^(ws|http):\/\//i.test(address().trim());
+  const save = async () => {
+    const e = await act("route_edit", { url: props.edit.url, new_url: url(), kind: "public" });
+    if (e) return error.set(e.includes("wss") ? t("public.insecure") : e);
+    panel.set(null);
+  };
+  return (
+    <Sheet
+      testID="public-edit"
+      title={t("routes.edit_title")}
+      footer={
+        <>
+          <Spacer />
+          <Cancel />
+          <Button label={t("common.save")} kind="prominent" disabled={!address().trim() || insecure()} onPress={() => void save()} testID="route-save" />
+        </>
+      }
+    >
+      <Group>
+        <FormRow label={t("add.address")} right={<Field testID="route-address" value={address()} onChange={(v) => { address.set(v); error.set(null); }} placeholder="https://oarlo.example.com" />} last />
+      </Group>
+      <If when={error() || insecure()}>
+        <Text class="-mt-1.5 text-[11px] text-destructive">{error() ?? t("public.insecure")}</Text>
       </If>
     </Sheet>
   );
@@ -594,6 +644,9 @@ function RouteDetail() {
             <>
               <Button label={t("common.test")} loading={busy()} onPress={() => void test()} testID="detail-test" />
               <Button label={route().off ? t("ts.enable") : t("ts.disable")} onPress={() => void act("route_set", { url: route().url, off: !route().off })} testID="detail-toggle" />
+              <If when={route().manual}>
+                <Button label={t("routes.edit")} onPress={() => openEdit(route())} testID="detail-edit" />
+              </If>
               <If when={route().manual || route().type === "tunnel"}>
                 <Button label={t("routes.remove")} kind="destructive" onPress={() => void removeRoute(route()).then(() => panel.set(null))} />
               </If>

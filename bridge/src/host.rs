@@ -394,12 +394,8 @@ pub const PRIVATE_NETWORKS: &[&str] = &["Tailscale", "ZeroTier", "WireGuard", "S
 /// Adds a route by hand. `kind` is the user's choice, "private" or "public" (else guessed from the
 /// address); a private route may be any ws:// or wss:// address (the network encrypts it), and
 /// `network` names its network (one of `PRIVATE_NETWORKS`; guessed from the address when absent).
-pub fn add_route(
-    home: &Path,
-    url: &str,
-    kind: Option<&str>,
-    network: Option<&str>,
-) -> Result<Value, String> {
+/// The route a manual entry makes, checked: its kind and its network's name.
+fn manual_route(url: &str, kind: Option<&str>, network: Option<&str>) -> Result<Value, String> {
     let host = url
         .split_once("://")
         .map_or("", |(_, r)| r.split(['/', ':']).next().unwrap_or(""));
@@ -412,7 +408,9 @@ pub fn add_route(
         }
         Some("public") => match check_manual_route(url)? {
             "private" => {
-                return Err("this is a private network address: add it as a private network".into());
+                return Err(
+                    "this is a private network address: add it as a private network".into(),
+                );
             }
             k => k,
         },
@@ -427,15 +425,54 @@ pub fn add_route(
     } else {
         url.contains("://100.").then_some("Tailscale")
     };
+    Ok(json!({"type": kind, "url": url, "label": label}))
+}
+
+pub fn add_route(
+    home: &Path,
+    url: &str,
+    kind: Option<&str>,
+    network: Option<&str>,
+) -> Result<Value, String> {
+    let route = manual_route(url, kind, network)?;
     let path = home.join("routes.json");
     let mut list = match read_json(&path) {
         Value::Array(a) => a,
         _ => vec![],
     };
     list.retain(|r| r["url"] != url);
-    let route = json!({"type": kind, "url": url, "label": label});
     list.push(route.clone());
     write_private(&path, &Value::Array(list).to_string()).map_err(|e| e.to_string())?;
+    Ok(route)
+}
+
+/// Changes a route added by hand (its address, kind or network), keeping its place in its kind
+/// and whether it is turned off. Found routes and Oarlo's tunnel aren't edited.
+pub fn edit_route(
+    home: &Path,
+    url: &str,
+    new_url: &str,
+    kind: Option<&str>,
+    network: Option<&str>,
+) -> Result<Value, String> {
+    let manual = matches!(read_json(&home.join("routes.json")), Value::Array(a) if a.iter().any(|r| r["url"] == url));
+    if !manual {
+        return Err(format!("no route added by hand at {url}"));
+    }
+    manual_route(new_url, kind, network)?; // checked before the old one goes
+    remove_route(home, url)?;
+    let route = add_route(home, new_url, kind, network)?;
+    if new_url != url {
+        let mut set = settings(home);
+        for key in ["order", "off"] {
+            if let Some(list) = set[key].as_array_mut() {
+                for u in list.iter_mut().filter(|u| *u == url) {
+                    *u = new_url.into();
+                }
+            }
+        }
+        write_private(&home.join("settings.json"), &set.to_string()).map_err(|e| e.to_string())?;
+    }
     Ok(route)
 }
 
@@ -718,6 +755,66 @@ mod tests {
             .map(|r| r["type"].as_str().unwrap().to_string())
             .collect();
         assert_eq!(kinds, ["private", "tunnel"]);
+    }
+
+    #[test]
+    fn editing_a_route_keeps_its_place_and_switch() {
+        let dir = tempfile::tempdir().unwrap();
+        add_route(
+            dir.path(),
+            "ws://a-mac:7600",
+            Some("private"),
+            Some("ZeroTier"),
+        )
+        .unwrap();
+        add_route(dir.path(), "ws://b-mac:7600", Some("private"), None).unwrap();
+        set_setting(
+            dir.path(),
+            "order",
+            json!(["ws://b-mac:7600", "ws://a-mac:7600"]),
+        )
+        .unwrap();
+        set_route_off(dir.path(), "ws://a-mac:7600", true).unwrap();
+        let r = edit_route(
+            dir.path(),
+            "ws://a-mac:7600",
+            "ws://my-mac.sgponte:7600",
+            Some("private"),
+            Some("Surge Ponte"),
+        )
+        .unwrap();
+        assert_eq!(r["label"], "Surge Ponte");
+        let list = route_list(dir.path(), &[]);
+        let urls: Vec<_> = list.iter().map(|r| r["url"].as_str().unwrap()).collect();
+        assert_eq!(urls, ["ws://b-mac:7600", "ws://my-mac.sgponte:7600"]);
+        assert_eq!(list[1]["off"], true);
+        // A bad address changes nothing.
+        assert!(
+            edit_route(
+                dir.path(),
+                "ws://b-mac:7600",
+                "http://x",
+                Some("private"),
+                None
+            )
+            .is_err()
+        );
+        assert!(
+            route_list(dir.path(), &[])
+                .iter()
+                .any(|r| r["url"] == "ws://b-mac:7600")
+        );
+        // Only routes added by hand.
+        assert!(
+            edit_route(
+                dir.path(),
+                "ws://192.168.1.2:7600",
+                "ws://x:7600",
+                None,
+                None
+            )
+            .is_err()
+        );
     }
 
     #[test]
