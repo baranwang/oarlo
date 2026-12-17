@@ -22,7 +22,7 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
-      - uses: jdx/mise-action@v2
+      - uses: jdx/mise-action@v5
       - run: cargo test --workspace
       - run: cargo build --release -p oarlo
       - name: Claude's hook command reaches the daemon
