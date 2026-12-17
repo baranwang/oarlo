@@ -38,7 +38,8 @@ if [ "${RELEASED:-}" = "true" ]; then
   if full desktop desktop/ext bridge Cargo.lock; then out desktop_full true; else out desktop_full false; fi
   out skip false
 else
-  if git fetch -q origin release-please--branches--main 2>/dev/null; then
+  # The open release PR's branch (release-please names it by the target branch and the component).
+  if git fetch -q origin release-please--branches--main--components--oarlo 2>/dev/null; then
     next=$(git show FETCH_HEAD:.release-please-manifest.json | jq -r '."."')
   else
     IFS=. read -r major minor patch < <(jq -r '."."' .release-please-manifest.json)
