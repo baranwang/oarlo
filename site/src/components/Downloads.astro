@@ -1,0 +1,70 @@
+---
+interface Props { device: 'computer' | 'phone' }
+const en = Astro.url.pathname.startsWith('/en/');
+const platforms = Astro.props.device === 'computer' ? [
+  { name: 'macOS', icon: 'apple', format: 'Apple silicon / Intel · ZIP', url: undefined },
+  { name: 'Windows', icon: 'windows', format: 'x64 · ZIP', url: undefined },
+] : [
+  { name: 'iPhone', icon: 'apple', format: 'iOS', url: import.meta.env.PUBLIC_IPHONE_URL },
+  { name: 'Android', icon: 'smartphone', format: 'APK', url: undefined },
+];
+for (const { name, url } of platforms) {
+  if (url && new URL(url).protocol !== 'https:') throw new Error(`${name} requires an HTTPS download URL`);
+}
+---
+<div class="downloads">
+  {platforms.map(({ name, icon, format, url }) => (
+    <div class="platform">
+      <img src={`/assets/${icon}.svg`} alt="" width="39" height="39" />
+      <div><strong>{name}</strong><small>{format}</small></div>
+      {url ? (
+        <a href={url} aria-label={en ? `Get Oarlo for ${name}` : `获取 ${name} 版 Oarlo`}>{en ? 'Get Oarlo' : '获取 Oarlo'} ↗</a>
+      ) : name === 'iPhone' ? (
+        <span>{en ? 'Invite only' : '仅限受邀测试'}<br /><a href="https://apps.apple.com/app/testflight/id899247664">{en ? 'Install TestFlight' : '安装 TestFlight'} ↗</a></span>
+      ) : (
+        <span data-platform={name.toLowerCase()}>{en ? 'Not yet available' : '暂未开放下载'}</span>
+      )}
+    </div>
+  ))}
+</div>
+<script>
+  import { getDownloads } from '../downloads.mjs';
+
+  const slots = document.querySelectorAll<HTMLElement>('.downloads [data-platform]');
+  const en = document.documentElement.lang === 'en';
+  for (const slot of slots) slot.textContent = en ? 'Checking…' : '正在检查…';
+  try {
+    const downloads = await getDownloads();
+    for (const slot of slots) {
+      const platform = slot.dataset.platform!;
+      const installer = downloads.get(platform);
+      if (!installer) {
+        slot.textContent = en ? 'Not yet available' : '暂未开放下载';
+        continue;
+      }
+      const link = document.createElement('a');
+      link.href = installer.url;
+      link.textContent = `${en ? 'Download' : '下载'} ${installer.version} ↓`;
+      link.setAttribute('aria-label', `${link.textContent} · Oarlo ${platform}`);
+      slot.replaceWith(link);
+    }
+  } catch {
+    for (const slot of slots) slot.textContent = en ? 'Can’t check for updates' : '暂时无法获取版本';
+  }
+</script>
+<style>
+  .downloads { margin-block: 18px; border: 1px solid var(--line); border-radius: 14px; overflow: hidden }
+  .platform { padding: 14px 18px; display: flex; align-items: center; gap: 12px; line-height: 1.45 }
+  .platform + .platform { border-top: 1px solid var(--line) }
+  small { display: block; font-size: 13px; color: var(--muted) }
+  span, .platform > :global(a) { margin-left: auto; text-align: right; color: var(--muted); font-size: 14px }
+  .platform > :global(a) { padding: 8px 15px; background: var(--cyan); color: white; border-radius: 20px; text-decoration: none; font-weight: 550 }
+  .platform > :global(a):hover { background: var(--ink); color: white }
+  span a { color: var(--cyan); display: inline-block; padding-top: 3px }
+  @media (max-width: 480px) {
+    .platform { padding: 13px 10px; gap: 6px; font-size: 15px }
+    img { width: 30px; height: 30px }
+    small, span, .platform > :global(a) { font-size: 12px }
+    .platform > :global(a) { padding: 7px 10px }
+  }
+</style>

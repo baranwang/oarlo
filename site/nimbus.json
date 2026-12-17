@@ -1,0 +1,16 @@
+{
+  "$schema": "https://nimbus-docs.com/schema/nimbus.json",
+  "version": null,
+  "lastReviewedNimbusVersion": "0.20.2",
+  "templatesTag": null,
+  "variant": null,
+  "registry": "https://nimbus-docs.com/registry",
+  "reconstructed": true,
+  "install": {
+    "root": "src",
+    "aliases": {
+      "@/*": "src/*"
+    }
+  },
+  "components": []
+}
