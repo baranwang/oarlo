@@ -6,8 +6,7 @@
   "store": {
     "ios": {
       "appId": "6848790576",
-      "usesNonExemptEncryption": false,
-      "betaGroups": ["Internal"]
+      "usesNonExemptEncryption": false
     }
   },
   "updater": {
