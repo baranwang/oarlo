@@ -6,4 +6,4 @@ import { loadFonts } from "../src/ui";
 
 loadFonts();
 void start();
-mount(() => <Window id="main" titleBar={{ style: "hidden", height: 52, controlsOffset: { x: 24, y: 24 } }}>{Settings}</Window>);
+mount(() => <Window id="settings" titleBar={{ style: "hidden", height: 52, controlsOffset: { x: 24, y: 24 } }}>{Settings}</Window>);

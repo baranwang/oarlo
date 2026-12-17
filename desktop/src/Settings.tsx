@@ -4,13 +4,13 @@
 // content: a 52 toolbar, then a body 24 in. Routes live in Routes.tsx, the pairing panel in PairPanel.tsx.
 import { Canvas, cleanup, Clipboard, colorScheme, Image, pixelRatio, Scroll, signal, Storage, Text, View } from "nsh";
 import type { CanvasRenderingContext2D } from "nsh";
-import { AlertDialog, Dialog, Input } from "nsh/base";
+import { AlertDialog, Input } from "nsh/base";
 import { Application } from "nsh/desktop";
 import { setLocale, t } from "nsh/i18n";
 import { act, finishSetup, problems, request, serviceOn, setupDone, state, type Device } from "./state";
 import {
   AgentTile, Brand, Button, Chevron, Dot, DeviceIcon, deviceLine, day, FormRow, Group, GroupHeader, HostIcon, Icon, isTablet,
-  Kubai, Link, ListRow, MONO, PageHeader, Popup, ProblemRow, problemText, routeAddress, routeName, routeTitle, Tile, Toggle,
+  Kubai, Link, ListRow, MONO, PageHeader, Popup, ProblemRow, SheetWindow, problemText, routeAddress, routeName, routeTitle, Tile, Toggle,
 } from "./ui";
 import { page, pairingSheet, type PageName } from "./windows";
 import { PairPanel } from "./PairPanel";
@@ -845,11 +845,9 @@ export function Settings() {
           <General />
         </If>
       </View>
-      <Dialog open={pairingSheet()} onOpenChange={({ open }) => !open && pairingSheet.set(false)} backdropClass="bg-black/20">
-        <If when={pairingSheet()}>
-          <PairPanel onDone={() => pairingSheet.set(false)} />
-        </If>
-      </Dialog>
+      <SheetWindow id="pair-sheet" open={pairingSheet()} onClose={() => pairingSheet.set(false)} width={360}>
+        {() => <PairPanel onDone={() => pairingSheet.set(false)} />}
+      </SheetWindow>
     </View>
   );
 }

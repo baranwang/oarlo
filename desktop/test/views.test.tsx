@@ -106,7 +106,9 @@ test("routes: a public address must be https", async () => {
   await app.press("id:nav-routes");
   await app.waitFor("id:route-list");
   await app.press("id:add-route");
-  await app.press("text:Public address…");
+  // A system menu: its items are the menu's, not views.
+  expect(app.menu()?.map((m) => m.label)).toEqual(["Private network address…", "Tunnel…", "Public address…"]);
+  await app.chooseMenuItem("Public address…");
   await app.waitFor("id:public-panel");
   await app.type("id:route-address", "http://oarlo.example.com");
   await app.waitFor("text:Tunnels and public addresses must use an encrypted connection (https).");

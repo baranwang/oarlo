@@ -71,7 +71,7 @@ export function PairPanel(props: { onDone: () => void; embedded?: boolean }) {
   return (
     <View
       testID="pair-panel"
-      class={`w-[360px] items-center rounded-[14px] bg-surface px-6 pb-4 pt-[22px] ${props.embedded ? "" : "border border-hairline shadow-lg"}`}
+      class={`w-[360px] items-center rounded-[14px] bg-surface px-6 pb-4 pt-[22px] ${props.embedded ? "" : "border border-hairline"}`}
     >
       <Text class="text-[15px] leading-5 font-semibold text-foreground">{t("pair.title")}</Text>
       <View class="h-1" />

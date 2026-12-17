@@ -2,17 +2,17 @@
 // public address or a tunnel. docs/design/desktop.md §5.3; Figma Desktop "连接 · 主机端" (185:12261),
 // Route Row 148:390, Choice Card 190:13725, the setup sheets (420 wide).
 import { cleanup, effect, openUrl, signal, Text, View } from "nsh";
-import { AlertDialog, ContextMenu, Dialog, Input } from "nsh/base";
+import { AlertDialog, Input } from "nsh/base";
+import { Menu } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import { act, request, state, tailscaleRoute, type Route } from "./state";
 import {
   Brand, Button, CheckMark, ChoiceCard, Chevron, Dot, FormRow, Group, HostIcon, Kubai, Link, ListRow, MONO, PageHeader, Popup,
-  ProblemRow, RouteIcon, routeAddress, routeTitle, routeTypeText, Sheet, Spinner, Toggle, type Tone,
+  ProblemRow, RouteIcon, routeAddress, routeTitle, routeTypeText, Sheet, SheetWindow, Spinner, Toggle, below, type Tone,
 } from "./ui";
 
 type Panel = null | "tailscale" | "private" | "public" | "tunnel" | "detail";
 export const panel = signal<Panel>(null);
-const addOpen = signal(false);
 /** The route the detail sheet shows. */
 const detailUrl = signal<string | null>(null);
 
@@ -114,15 +114,21 @@ export function RouteRows(props: { compact?: boolean; onOpen?: (r: Route) => voi
           const row = <RouteRow r={r()} compact={props.compact} last={i() === count() - 1} onOpen={opener(r())} />;
           return (
             <If when={!props.compact} else={row}>
-              <ContextMenu
-                trigger={row}
-                items={[
-                  { id: "up", label: t("routes.move_up"), disabled: i() === 0 },
-                  { id: "down", label: t("routes.move_down"), disabled: i() === routes().length - 1 },
-                  ...(r().manual || r().type === "tunnel" ? [{ id: "remove", label: t("routes.remove"), destructive: true }] : []),
-                ]}
-                onSelect={({ id }) => void (id === "up" ? move(r().url, -1) : id === "down" ? move(r().url, 1) : removeRoute(r()))}
-              />
+              <View
+                onContextMenu={(e) =>
+                  void Menu.popup(
+                    [
+                      { label: t("routes.move_up"), disabled: i() === 0, onSelect: () => void move(r().url, -1) },
+                      { label: t("routes.move_down"), disabled: i() === routes().length - 1, onSelect: () => void move(r().url, 1) },
+                      (r().manual || r().type === "tunnel") && { type: "separator" as const },
+                      (r().manual || r().type === "tunnel") && { label: t("routes.remove"), onSelect: () => void removeRoute(r()) },
+                    ],
+                    e.pagePosition,
+                  )
+                }
+              >
+                {row}
+              </View>
             </If>
           );
         }}
@@ -143,7 +149,16 @@ export function RouteRows(props: { compact?: boolean; onOpen?: (r: Route) => voi
 export function RoutesPage() {
   return (
     <>
-      <PageHeader title={t("nav.routes")} right={<Button label={t("routes.add")} onPress={() => addOpen.set(!addOpen())} testID="add-route" />} />
+      <PageHeader
+        title={t("nav.routes")}
+        right={
+          <Button
+            label={t("routes.add")}
+            onPress={(e) => void Menu.popup((["private", "tunnel", "public"] as const).map((k) => ({ label: t(`routes.add_${k}`), onSelect: () => panel.set(k) })), below(e))}
+            testID="add-route"
+          />
+        }
+      />
       <View class="flex-1 gap-1.5 px-6 pb-6 pt-2">
         <Group testID="route-list">
           <RouteRows
@@ -155,39 +170,24 @@ export function RoutesPage() {
         </Group>
         <Text class="px-1 pt-1.5 text-[11px] leading-[14px] text-text-secondary">{t("routes.help")}</Text>
       </View>
-      <If when={addOpen()}>
-        <View testID="add-route-menu" class="absolute right-5 top-[42px] w-52 rounded-lg border border-hairline bg-popup p-1 shadow-lg">
-          <Each of={["private", "tunnel", "public"] as const}>
-            {(k) => (
-              <View
-                role="menuitem"
-                accessibilityLabel={t(`routes.add_${k()}`)}
-                onPress={() => {
-                  addOpen.set(false);
-                  panel.set(k());
-                }}
-                class="rounded-[5px] px-2.5 py-[3px] hover:bg-control active:bg-control"
-              >
-                <Text class="text-[13px] leading-[18px] text-foreground">{t(`routes.add_${k()}`)}</Text>
-              </View>
-            )}
-          </Each>
-        </View>
-      </If>
-      <Dialog open={!!panel()} onOpenChange={({ open }) => !open && panel.set(null)} backdropClass="bg-black/20">
-        <If when={panel() === "tailscale"}>
-          <TailscaleSheet />
-        </If>
-        <If when={panel() === "private" || panel() === "public"}>
-          <AddressSheet kind={panel() as "private" | "public"} />
-        </If>
-        <If when={panel() === "tunnel"}>
-          <TunnelSheet />
-        </If>
-        <If when={panel() === "detail"}>
-          <RouteDetail />
-        </If>
-      </Dialog>
+      <SheetWindow id="route-sheet" open={!!panel()} onClose={() => panel.set(null)} width={420}>
+        {() => (
+          <>
+            <If when={panel() === "tailscale"}>
+              <TailscaleSheet />
+            </If>
+            <If when={panel() === "private" || panel() === "public"}>
+              <AddressSheet kind={panel() as "private" | "public"} />
+            </If>
+            <If when={panel() === "tunnel"}>
+              <TunnelSheet />
+            </If>
+            <If when={panel() === "detail"}>
+              <RouteDetail />
+            </If>
+          </>
+        )}
+      </SheetWindow>
     </>
   );
 }

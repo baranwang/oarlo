@@ -1,8 +1,9 @@
 // The desktop app's atoms, measured from the Figma "Desktop" components (file uOnvvjM944eMYlXYfHd0Nh,
 // page 141:5, section Components 146:25): sizes, paddings, type and tokens as the design sets them.
 // macOS 27 controls (push buttons, switches, pop-up buttons) are drawn to the library's sizes.
-import { Image, registerFont, signal, Text, View } from "nsh";
-import { Select } from "nsh/base";
+import { Image, registerFont, signal, Text, untracked, View } from "nsh";
+import type { Point, PressEvent } from "nsh";
+import { Menu, Window } from "nsh/desktop";
 import { t } from "nsh/i18n";
 import type { JSX } from "nsh";
 import { Brand, Kubai, type BrandName, type KubaiName } from "./icons";
@@ -41,7 +42,7 @@ export const Spinner = (props: { size?: number }) => (
  */
 export function Button(props: {
   label: string;
-  onPress: () => void;
+  onPress: (e: PressEvent) => void;
   kind?: "bordered" | "prominent" | "destructive";
   disabled?: boolean;
   loading?: boolean;
@@ -58,7 +59,7 @@ export function Button(props: {
       testID={props.testID}
       accessibilityLabel={props.label}
       accessibilityState={{ disabled: !!off() }}
-      onPress={() => !off() && props.onPress()}
+      onPress={(e) => !off() && props.onPress(e)}
       class={`h-6 flex-row items-center justify-center gap-1.5 rounded-[6px] px-4 active:opacity-75 ${bg()} ${off() ? "opacity-45" : ""} ${props.wide ? "self-stretch" : ""}`}
     >
       <If when={props.loading}>
@@ -102,19 +103,52 @@ export const PopupFace = (props: { label: string; width?: number }) => (
 export function Popup(props: { value: string; items: { value: string; title: string }[]; onChange: (v: string) => void; width?: number; label: string; testID?: string }) {
   const title = () => props.items.find((i) => i.value === props.value)?.title ?? "";
   return (
-    <Select
-      value={props.value}
-      items={props.items}
-      onChange={({ value }) => value && props.onChange(value)}
+    <View
+      role="button"
+      testID={props.testID}
       accessibilityLabel={props.label}
-      trigger={
-        <View testID={props.testID}>
-          <PopupFace label={title()} width={props.width} />
-        </View>
-      }
-      popupClass="min-w-40 rounded-lg border border-hairline bg-popup p-1 shadow-lg"
-      itemClass="rounded-[5px] px-2.5 py-[3px] text-[13px] leading-[18px] text-foreground focus:bg-control focus:text-white"
-    />
+      accessibilityValue={{ text: title() }}
+      onPress={(e) => void Menu.popup(props.items.map((i) => ({ label: i.title, checked: i.value === props.value, onSelect: () => props.onChange(i.value) })), below(e))}
+    >
+      <PopupFace label={title()} width={props.width} />
+    </View>
+  );
+}
+
+/** Where a menu opens under the control pressed: its bottom left corner, in the window's points. */
+export const below = (e: PressEvent, height = 24): Point => ({ x: e.pagePosition.x - e.position.x, y: e.pagePosition.y - e.position.y + height + 4 });
+
+/**
+ * A sheet of the settings window: a window of its own, owned by it and modal (the settings
+ * window takes no input while it is open, and it closes with it), borderless with the system's
+ * shadow, centered at the top of the settings window under its toolbar, as macOS places sheets.
+ */
+export function SheetWindow(props: { id: string; open: boolean; onClose: () => void; width: number; children: () => JSX.Element }) {
+  const at = (): Point | "parentCenter" => {
+    const b = Window.get("settings")?.state()?.bounds;
+    return b ? { x: Math.round(b.origin.x + (b.size.width - props.width) / 2), y: Math.round(b.origin.y + 52) } : "parentCenter";
+  };
+  return (
+    <Window
+      id={props.id}
+      open={props.open}
+      onOpenChange={({ open }) => !open && props.onClose()}
+      kind="dialog"
+      parent="settings"
+      modal
+      frame="none"
+      transparent
+      shadow
+      closeOnEscape
+      sizeToContent
+      resizable={false}
+      movable={false}
+      minimizable={false}
+      maximizable={false}
+      defaultPosition={untracked(at)}
+    >
+      {props.children}
+    </Window>
   );
 }
 
@@ -281,7 +315,7 @@ export function ProblemRow(props: { text: string; action?: string; onAction?: ()
 /** A sheet over the window (Tailscale, routes, tunnel): 420 wide, 24×20 padding, 14 radius. */
 export function Sheet(props: { title: string; intro?: string; children: JSX.Element; footer: JSX.Element; testID?: string }) {
   return (
-    <View testID={props.testID} class="w-[420px] gap-3.5 rounded-[14px] border border-hairline bg-surface px-6 py-5 shadow-lg">
+    <View testID={props.testID} class="w-[420px] gap-3.5 rounded-[14px] border border-hairline bg-surface px-6 py-5">
       <Text class="text-[13px] font-semibold text-foreground">{props.title}</Text>
       <If when={props.intro}>
         <Text class="-mt-1.5 text-[11px] text-text-secondary">{props.intro}</Text>
