@@ -38,7 +38,7 @@ jobs:
       NSH_APP_STORE_APP_ID: ${{ vars.ASC_APP_ID }}
     steps:
       - uses: actions/checkout@v4
-      - uses: jdx/mise-action@v2
+      - uses: jdx/mise-action@v5
       - name: Signing
         env:
           APPLE_CERTS_P12: ${{ secrets.APPLE_CERTS_P12 }}
@@ -66,7 +66,7 @@ jobs:
     runs-on: macos-latest
     steps:
       - uses: actions/checkout@v4
-      - uses: jdx/mise-action@v2
+      - uses: jdx/mise-action@v5
       - name: Signing
         env:
           APPLE_CERTS_P12: ${{ secrets.APPLE_CERTS_P12 }}
@@ -111,7 +111,7 @@ jobs:
     continue-on-error: true
     steps:
       - uses: actions/checkout@v4
-      - uses: jdx/mise-action@v2
+      - uses: jdx/mise-action@v5
       - run: rustup target add aarch64-linux-android armv7-linux-androideabi
       - name: Package (an APK for the website; no Google Play for now)
         working-directory: app
@@ -136,7 +136,7 @@ jobs:
         shell: bash
     steps:
       - uses: actions/checkout@v4
-      - uses: jdx/mise-action@v2
+      - uses: jdx/mise-action@v5
       - name: Package
         working-directory: desktop
         run: nsh package --target windows --app-version "$VERSION" --build "$BUILD" -o "$RUNNER_TEMP/out"
@@ -161,7 +161,7 @@ jobs:
           full=${{ matrix.app == 'app' && inputs.phone_full || matrix.app == 'desktop' && inputs.desktop_full }}
           echo "go=$([ "$full" = false ] && echo true || echo false)" >> "$GITHUB_OUTPUT"
       - if: steps.wanted.outputs.go == 'true'
-        uses: jdx/mise-action@v2
+        uses: jdx/mise-action@v5
       - name: Package and manifest
         if: steps.wanted.outputs.go == 'true'
         env:
