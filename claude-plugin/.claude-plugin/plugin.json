@@ -1,6 +1,6 @@
 {
   "name": "oarlo",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Connects Claude Code sessions to the Oarlo bridge: approvals and questions from the phone, and phone messages shown as your own.",
   "license": "MIT"
 }
