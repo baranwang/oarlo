@@ -101,6 +101,7 @@ macOS runner 在私有仓库按 10 倍计费，所以每个平台都有一个开
 | `IOS_PROFILE` | secret | `wang.baran.oarlo` 的 App Store 描述文件，`base64` 编码。要先在 BARANWANG LTD 的开发者后台建独立的 App ID，现在用的通配符 profile 不能上架 |
 | `IOS_SIGN_IDENTITY` | variable | `Apple Distribution: BARANWANG LTD (T26HL649TA)`（已设好） |
 | `ASC_APP_ID` | variable | App Store Connect 里这个 App 的数字 ID |
+| `TESTFLIGHT_PUBLIC_GROUP` | variable | 外部测试组的 ID（`Beta`，公开链接 https://testflight.apple.com/join/3URTpTa9）：每个内测 build 处理完后加进去并提交 Beta 审核，失败只警告 |
 | （内部测试组） | | 在 App Store Connect 里建一个内部组并打开"自动获得所有构建版本"，每个 build 会自动进去；流水线不指定组（nsh 自己加组那一步会 404） |
 
 提审还需要商店信息（描述、截图等），放在 `app/nsh.json` 的 `"store"` 和 `app/store/` 里，见 NSH 的 [Publishing](https://nsh.dev/versions/v0.9.0/docs/publish)。没有这些时，内测照常能跑，提审那一步会失败。

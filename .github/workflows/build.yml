@@ -1,7 +1,7 @@
 # Builds and ships one release or beta (docs/release.md §3), called by release.yml.
 # Each platform runs only once its repository variable is "true", set after its secrets exist:
 #   IOS_ENABLED      APPLE_CERTS_P12, APPLE_CERTS_PASSWORD, IOS_PROFILE, ASC_KEY_ID, ASC_ISSUER_ID,
-#                    ASC_KEY_P8; vars ASC_APP_ID, IOS_SIGN_IDENTITY
+#                    ASC_KEY_P8; vars ASC_APP_ID, IOS_SIGN_IDENTITY, TESTFLIGHT_PUBLIC_GROUP
 #   MACOS_ENABLED    MAC_CERTS_P12, APPLE_CERTS_PASSWORD, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8;
 #                    vars MAC_SIGN_IDENTITY
 #   ANDROID_ENABLED  ANDROID_KEYSTORE, ANDROID_KEYSTORE_PASSWORD; vars ANDROID_KEY_ALIAS
@@ -64,6 +64,13 @@ jobs:
             # The internal group gets every build by itself ("all builds" access): nsh's own step that
             # adds the build to a group asked for it by its upload id and got a 404.
             nsh publish ios "$ipa" --testflight-only
+            # Also the public group, with Beta App Review (a version's first build is reviewed, the
+            # next ones of it go through; the group's public link works once one is approved). Not
+            # fatal: the internal group already has the build.
+            brew install asc >/dev/null 2>&1 || true
+            asc auth login --bypass-keychain --name ci --key-id "$NSH_APP_STORE_KEY_ID" --issuer-id "$NSH_APP_STORE_ISSUER_ID" --private-key "$NSH_APP_STORE_PRIVATE_KEY" --skip-validation >/dev/null
+            asc builds add-groups --app "$NSH_APP_STORE_APP_ID" --build-number "$BUILD" --platform IOS --version "${{ inputs.store_version }}" --group "${{ vars.TESTFLIGHT_PUBLIC_GROUP }}" --submit --confirm \
+              || echo "::warning::Could not give build $BUILD to the public TestFlight group (docs/release.md §6.2)"
           fi
 
   macos:
