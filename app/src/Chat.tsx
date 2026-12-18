@@ -7,7 +7,8 @@ import { answer, answeredOnHost, chatKey, chats, hostById, hostName, type Item, 
 import arrowUp from "../assets/icons/arrow-up-line.svg";
 import stopIcon from "../assets/icons/stop-fill.svg";
 import closeIcon from "../assets/icons/close-line.svg";
-import { agentName, Button, describe, Icon, Kubai, Page, permissionTitle, requestIcon, shortPath, toolIcon, steps, IOS } from "./ui";
+import { agentName, Button, describe, Icon, Kubai, Page, permissionTitle, requestIcon, shortPath, toolIcon, steps, IOS, wide } from "./ui";
+import { Split } from "./Home";
 
 function Bubble(props: { item: Item; fromHostLabel: boolean }) {
   const i = () => props.item;
@@ -175,8 +176,8 @@ export function Chat(props: { host: string; id: string }) {
   const lit = () => action() === "stop" || (canSend() && !!draft().trim());
   const focused = signal(false);
 
-  return (
-    <Page title={session()?.title || shortPath(session()?.cwd ?? "")} subtitle={subtitle()} testID="chat">
+  const chatBody = () => (
+    <>
       <View class="flex-1" style={{ paddingBottom: "env(keyboard-inset-height)" }}>
         <If when={!chats()[key]}>
           <View testID="loading" class="gap-3 px-5 py-4">
@@ -217,7 +218,7 @@ export function Chat(props: { host: string; id: string }) {
                     </View>
                   }
                 >
-                  <View testID={`request-${r().id}`} class="gap-3 rounded-4xl border border-border bg-background p-4 shadow-lg">
+                  <View testID={`request-${r().id}`} class={`gap-3 rounded-4xl p-4 ${IOS ? "" : "border border-border bg-background shadow-lg"}`} style={IOS ? { glassEffect: "regular" } : undefined}>
                     <CardHead r={r()} total={open().length} onHide={() => hidden.set(r().id)} />
                     {body}
                   </View>
@@ -259,6 +260,14 @@ export function Chat(props: { host: string; id: string }) {
           </View>
         </View>
       </View>
+    </>
+  );
+
+  return (
+    <Page title={session()?.title || shortPath(session()?.cwd ?? "")} subtitle={subtitle()} full testID="chat">
+      <If when={wide()} else={chatBody()}>
+        <Split>{chatBody()}</Split>
+      </If>
     </Page>
   );
 }

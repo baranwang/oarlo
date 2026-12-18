@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # The App Store screenshots of the phone app, from the iOS simulator, over two live bridges.
 # Usage: scripts/store-shots.sh <zh-Hans|en-US> <phone|tablet> <simulator name or UDID>
-#   phone: an iPhone of 6.9" (iPhone 18 Pro Max), tablet: an iPad of 13" (iPad Pro 13-inch (M5))
+#   phone: an iPhone of 6.9" (iPhone 18 Pro Max), tablet: an iPad of 13" (iPad Pro 13-inch (M5)),
+#   duo: an iPhone Duo (466 points wide: the phone layout)
 # Writes app/store/<locale>/screenshots/<phone|tablet>/01.png … 04.png (what `nsh publish ios` uploads).
 set -euo pipefail
 LOCALE=$1 CLASS=$2 DEVICE=$3
@@ -88,11 +89,14 @@ sleep 0.4
 
 code_of() { python3 -I -c "import json,socket,sys; s=socket.socket(socket.AF_UNIX); s.connect(sys.argv[1]); s.sendall(b'{\"op\":\"pair_code\"}\\n'); print(json.loads(s.makefile().readline())[sys.argv[2]])" "$1/bridge.sock" "$2"; }
 OUT="$ROOT/app/store/$LOCALE/screenshots/$CLASS"; mkdir -p "$OUT"; rm -f "$OUT"/*.png
-python3 -I - "$CONFIG" "$(code_of "$OARLO_HOME" link)" "127.0.0.1:$PORT_B" "$(code_of "$HOME_B" code)" "$LOCALE" "$OUT" "$T1" "$T2" "$T3" "$U1" "$U2" "$U3" <<'PY'
+# The Duo runs once per picture: the driver finds no back button in its simulator.
+if [ "$CLASS" = duo ]; then ONLIES="0 1 2 3"; else ONLIES=all; fi
+for ONLY in $ONLIES; do
+python3 -I - "$CONFIG" "$(code_of "$OARLO_HOME" link)" "127.0.0.1:$PORT_B" "$(code_of "$HOME_B" code)" "$LOCALE" "$OUT" "$T1" "$T2" "$T3" "$U1" "$U2" "$U3" "$CLASS" "$ONLY" <<'PY'
 import json, sys
-f, url, addr, code, locale, out, t1, t2, t3, u1, u2, u3 = sys.argv[1:]
+f, url, addr, code, locale, out, t1, t2, t3, u1, u2, u3, cls, only = sys.argv[1:]
 json.dump({"url": url, "b": {"address": addr, "code": code}, "locale": locale, "out": out,
-           "titles": [t1, t2, t3], "lines": [u1, u2, u3]}, open(f, "w"), ensure_ascii=False)
+           "titles": [t1, t2, t3], "lines": [u1, u2, u3], "wide": cls == "tablet", "only": int(only) if only != "all" else "all"}, open(f, "w"), ensure_ascii=False)
 PY
 # The app follows the simulator's language, not the test's `locale`: set it, with the simulator off.
 if [ "$LOCALE" = zh-Hans ]; then LANGUAGE=zh-Hans REGION=zh_CN; else LANGUAGE=en REGION=en_US; fi
@@ -102,5 +106,6 @@ xcrun simctl spawn "$DEVICE" defaults write -g AppleLanguages -array "$LANGUAGE"
 xcrun simctl spawn "$DEVICE" defaults write -g AppleLocale -string "$REGION"
 xcrun simctl shutdown "$DEVICE"
 (cd "$ROOT/app" && mise exec -- nsh test e2e/store.test.tsx --target ios --device "$DEVICE")
+done
 python3 "$ROOT/scripts/flatten-pngs.py" "$OUT" >/dev/null # App Store Connect refuses an alpha channel
 ls "$OUT"

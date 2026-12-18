@@ -1,10 +1,11 @@
 // The root page: requests from every host, then sessions grouped by host.
 // docs/design/mobile.md §2.1, §4.2; Figma Mobile "Home" and "连接 / 首页 · 在外面连不上主机".
 import { Scroll, signal, Text, View } from "nsh";
+import type { JSX } from "nsh";
 import { t } from "nsh/i18n";
 import { allRequests, answer, type Host, type HostRequest, hostName, hosts, links, retryAll, type Session, sessions } from "./hosts";
 import macbook from "../assets/icons/macbook-line.svg";
-import { AgentMark, ago, Button, Chevron, CountBadge, describe, Icon, Kubai, linkText, nav, Page, permissionTitle, shortPath, Spinner, StatusDot, statusText, steps } from "./ui";
+import { AgentMark, ago, Button, Chevron, CountBadge, describe, Icon, Kubai, linkText, nav, showChat, Page, permissionTitle, shortPath, SIDE, Spinner, StatusDot, statusText, steps, wide } from "./ui";
 
 /** A host's live sessions, the newest first; those waiting on the user are in "Needs you". */
 export function hostSessions(id: string): Session[] {
@@ -32,7 +33,7 @@ function NeedsYouCard(props: { r: HostRequest; count: number }) {
   const h = () => hosts().find((x) => x.id === r().host);
   const error = signal<string | null>(null);
   const act = (a: any) => answer(r().host, r().id, a).catch(() => error.set(t("err.answer")));
-  const open = () => nav.push({ name: "chat", host: r().host, id: r().session_id });
+  const open = () => showChat(r().host, r().session_id);
   const what = () => (r().kind === "permission" ? permissionTitle(r()) : describe(r()));
   return (
     <View testID={`needs-${r().host}-${r().id}`} role="button" onPress={open} class="mx-5 gap-3 rounded-3xl bg-secondary p-4 active:opacity-80">
@@ -69,7 +70,7 @@ function SessionRow(props: { host: string; s: Session; dim?: boolean; last?: boo
       role="button"
       testID={`session-${s().session_id}`}
       accessibilityLabel={s().title}
-      onPress={() => nav.push({ name: "chat", host: props.host, id: s().session_id })}
+      onPress={() => showChat(props.host, s().session_id)}
       class={`flex-row items-center gap-3 py-3 pl-5 active:bg-secondary ${props.dim ? "opacity-40" : ""}`}
     >
       <View class="h-8 w-8 items-center justify-center">
@@ -132,7 +133,7 @@ function HostGroup(props: { h: Host; single: boolean; away: boolean }) {
   );
 }
 
-export function Home() {
+export function HomeList() {
   const needs = () => allRequests();
   // One card per session: its oldest request, with how many wait in it.
   const cards = () => needs().filter((r, i, all) => all.findIndex((x) => x.host === r.host && x.session_id === r.session_id) === i);
@@ -142,42 +143,73 @@ export function Home() {
   const problem = () => hosts().some((h) => links()[h.id]?.status === "offline");
   const empty = () => cards().length === 0 && hosts().every((h) => hostSessions(h.id).length === 0);
   return (
+    <Scroll class="flex-1" contentClass="gap-3 pb-10">
+      <If when={allOffline()}>
+        <View class="mx-5 flex-row items-center gap-3 rounded-3xl bg-secondary px-4 py-3">
+          <Text class="flex-1 text-subheadline text-foreground">{t("home.all_offline")}</Text>
+          <Button small label={t("home.retry_now")} onPress={retryAll} testID="retry-all" />
+        </View>
+      </If>
+      <View class={`gap-3 ${allOffline() ? "opacity-40" : ""}`}>
+      <If when={cards().length > 0}>
+        <Text class="px-9 pt-1 text-footnote font-semibold text-muted-foreground">{t("home.needs_you", { count: needs().length })}</Text>
+        <Each of={cards()} key={(r) => `${r.host}/${r.id}`}>
+          {(r) => <NeedsYouCard r={r()} count={countOf(r())} />}
+        </Each>
+      </If>
+      <Each of={hosts()} key={(h) => h.id}>
+        {(h) => <HostGroup h={h()} single={hosts().length === 1} away={away().includes(h().id)} />}
+      </Each>
+      <If when={empty() && !allOffline()}>
+        <View testID="empty" class="items-center gap-3 px-10 pt-20">
+          <Kubai name="messages" size={steps(14)} />
+          <Text class="text-body font-semibold text-foreground">{t("home.empty_title")}</Text>
+          <Text class="text-center text-subheadline text-muted-foreground">{t("home.empty_body")}</Text>
+        </View>
+      </If>
+      </View>
+    </Scroll>
+  );
+}
+
+/** Where no chat is open beside the list (`wide()`). */
+function NoChat() {
+  return (
+    <View testID="no-chat" class="flex-1 items-center justify-center gap-3 px-10">
+      <Kubai name="messages" size={steps(14)} />
+      <Text class="text-center text-subheadline text-muted-foreground">{t("home.pick")}</Text>
+    </View>
+  );
+}
+
+/** The sessions' column and what is beside it: a chat, or "pick one" (`wide()`). */
+export function Split(props: { children: JSX.Element }) {
+  return (
+    <View class="flex-1 flex-row">
+      <View class={`w-${SIDE} border-r border-border`}>
+        <HomeList />
+      </View>
+      <View class="flex-1">{props.children}</View>
+    </View>
+  );
+}
+
+export function Home() {
+  const problem = () => hosts().some((h) => links()[h.id]?.status === "offline");
+  return (
     <Page
       title={t("app.title")}
       large
+      full
       testID="home"
       actions={[
         // A host that can't be reached marks the hosts button.
         { key: "hosts", label: t("hosts.title"), symbol: problem() ? "laptopcomputer.trianglebadge.exclamationmark" : "laptopcomputer", onPress: () => nav.push({ name: "hosts" }) },
       ]}
     >
-      <Scroll class="flex-1" contentClass="gap-3 pb-10">
-        <If when={allOffline()}>
-          <View class="mx-5 flex-row items-center gap-3 rounded-3xl bg-secondary px-4 py-3">
-            <Text class="flex-1 text-subheadline text-foreground">{t("home.all_offline")}</Text>
-            <Button small label={t("home.retry_now")} onPress={retryAll} testID="retry-all" />
-          </View>
-        </If>
-        <View class={`gap-3 ${allOffline() ? "opacity-40" : ""}`}>
-        <If when={cards().length > 0}>
-          <Text class="px-9 pt-1 text-footnote font-semibold text-muted-foreground">{t("home.needs_you", { count: needs().length })}</Text>
-          <Each of={cards()} key={(r) => `${r.host}/${r.id}`}>
-            {(r) => <NeedsYouCard r={r()} count={countOf(r())} />}
-          </Each>
-        </If>
-        <Each of={hosts()} key={(h) => h.id}>
-          {(h) => <HostGroup h={h()} single={hosts().length === 1} away={away().includes(h().id)} />}
-        </Each>
-        <If when={empty() && !allOffline()}>
-          <View testID="empty" class="items-center gap-3 px-10 pt-20">
-            <Kubai name="messages" size={steps(14)} />
-            <Text class="text-body font-semibold text-foreground">{t("home.empty_title")}</Text>
-            <Text class="text-center text-subheadline text-muted-foreground">{t("home.empty_body")}</Text>
-          </View>
-        </If>
-        </View>
-      </Scroll>
+      <If when={wide()} else={<HomeList />}>
+        <Split><NoChat /></Split>
+      </If>
     </Page>
   );
 }
-

@@ -117,3 +117,13 @@ test("hosts and routes are reordered by dragging their handles", async () => {
   expect(order()[1].routes.map((r) => r.url)).toEqual(["ws://100.64.0.9:9/a", "ws://192.168.0.1:9/a", "ws://192.168.0.2:9/a"]);
   await app.press("id:route-order-done");
 });
+
+test("on a wide screen the sessions have a column of their own, and a prompt where the chat will be", async () => {
+  const storage = { hosts: JSON.stringify([{ id: "a", name: "A", kind: "mac", token: "t", paired_at: 1765900000, routes: [{ type: "lan", url: "ws://192.168.0.1:9" }] }]), device: JSON.stringify({ id: "d", name: "iPad" }) };
+  const wide = await open("./App.tsx", { locale: "en-US", width: 1032, height: 1376, storage });
+  await wide.waitFor("id:home");
+  expect(wide.shows("id:no-chat")).toBe(true);
+  const narrow = await open("./App.tsx", { locale: "en-US", width: 402, height: 874, storage });
+  await narrow.waitFor("id:home");
+  expect(narrow.shows("id:no-chat")).toBe(false);
+});
