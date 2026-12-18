@@ -7,3 +7,4 @@ desktop/test/kubai-ref/
 desktop/test/kubai-compare.tsx
 desktop/test/kubai-compare.test.tsx
 .cloudflare/
+app/store/.asc/
