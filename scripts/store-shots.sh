@@ -102,4 +102,5 @@ xcrun simctl spawn "$DEVICE" defaults write -g AppleLanguages -array "$LANGUAGE"
 xcrun simctl spawn "$DEVICE" defaults write -g AppleLocale -string "$REGION"
 xcrun simctl shutdown "$DEVICE"
 (cd "$ROOT/app" && mise exec -- nsh test e2e/store.test.tsx --target ios --device "$DEVICE")
+python3 "$ROOT/scripts/flatten-pngs.py" "$OUT" >/dev/null # App Store Connect refuses an alpha channel
 ls "$OUT"
