@@ -33,14 +33,14 @@ jobs:
   ios:
     if: vars.IOS_ENABLED == 'true' && inputs.phone_full
     # Xcode 27 (iOS 27 SDK): from April 2027 App Store Connect refuses uploads built with an older SDK
-    # (ITMS-90725 already warns); macos-latest has Xcode 26.
+    # (ITMS-90725 already warns); macos-latest still has Xcode 26: back to it once GitHub moves it to 27.
     runs-on: xcode-27
     env:
       NSH_APP_STORE_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       NSH_APP_STORE_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
       NSH_APP_STORE_APP_ID: ${{ vars.ASC_APP_ID }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
       - name: Signing
         env:
@@ -79,7 +79,7 @@ jobs:
     if: vars.MACOS_ENABLED == 'true' && inputs.desktop_full
     runs-on: macos-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
       - name: Signing
         env:
@@ -115,7 +115,7 @@ jobs:
           ditto -c -k --keepParent Oarlo.app "$GITHUB_WORKSPACE/dist/Oarlo-$VERSION-macos.zip"
       - name: GitHub Release
         run: scripts/release/upload.sh dist/Oarlo-*.tar.gz dist/Oarlo-*.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: desktop-macos
           path: dist/Oarlo-*-macos-universal.tar.gz
@@ -126,7 +126,7 @@ jobs:
     # Not run on a device yet (docs/release.md §7): a failure here does not stop the release.
     continue-on-error: true
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
       - run: rustup target add aarch64-linux-android armv7-linux-androideabi
       - name: Package (an APK for the website; no Google Play for now)
@@ -160,7 +160,7 @@ jobs:
       run:
         shell: bash
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: jdx/mise-action@v5
       - name: Set up signing
         if: env.AZURE_CLIENT_ID != ''
@@ -188,7 +188,7 @@ jobs:
           python scripts/release/windows-zip.py "$RUNNER_TEMP/out/Oarlo.zip" target/release/oarlo.exe "dist/Oarlo-$VERSION-windows-x86_64.zip"
       - name: GitHub Release
         run: scripts/release/upload.sh dist/Oarlo-*-windows-*.zip
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: desktop-windows
           path: dist/Oarlo-*-windows-*.zip
@@ -200,7 +200,7 @@ jobs:
     if: ${{ !cancelled() && (needs.macos.result == 'success' || needs.windows.result == 'success') }}
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: wanted
         env:
           NSH_UPDATE_KEY: ${{ secrets.NSH_UPDATE_KEY }}
@@ -214,7 +214,7 @@ jobs:
       - if: steps.wanted.outputs.go == 'true'
         uses: jdx/mise-action@v5
       - if: steps.wanted.outputs.go == 'true'
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v8
         with:
           pattern: desktop-*
           merge-multiple: true
@@ -243,7 +243,7 @@ jobs:
       matrix:
         app: [app, desktop]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - id: wanted
         run: |
           full=${{ matrix.app == 'app' && inputs.phone_full || matrix.app == 'desktop' && inputs.desktop_full }}

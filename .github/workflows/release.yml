@@ -29,7 +29,7 @@ jobs:
       version: ${{ steps.rp.outputs.version }}
     steps:
       - id: rp
-        uses: googleapis/release-please-action@v4
+        uses: googleapis/release-please-action@v5
         with:
           # A token of your own lets the release PR run CI; GitHub's own token does not trigger workflows.
           token: ${{ secrets.RELEASE_PLEASE_TOKEN || github.token }}
@@ -49,7 +49,7 @@ jobs:
       desktop_full: ${{ steps.n.outputs.desktop_full }}
       skip: ${{ steps.n.outputs.skip }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0
       - id: n
