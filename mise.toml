@@ -1,5 +1,5 @@
 [tools]
-rust = { version = "1.98.1", components = "clippy", targets = "aarch64-apple-ios,aarch64-apple-ios-sim,wasm32-unknown-unknown" }
+rust = { version = "1.100.1", components = "clippy", targets = "aarch64-apple-ios,aarch64-apple-ios-sim,wasm32-unknown-unknown" }
 "github:longbridge/nsh" = "0.9.0"
 
 [tasks.bridge]
