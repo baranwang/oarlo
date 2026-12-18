@@ -193,6 +193,49 @@ jobs:
           name: desktop-windows
           path: dist/Oarlo-*-windows-*.zip
 
+  # The oarlo command line on its own, for a computer with no desktop app (a server, a container):
+  # site/public/install.sh and install.ps1 fetch these. Each file also goes up under a name without
+  # the version, so releases/latest/download/oarlo-<platform>.tar.gz is always the newest.
+  cli:
+    if: inputs.desktop_full
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: macos-latest, platform: macos-universal }
+          - { os: ubuntu-latest, platform: linux-x86_64 }
+          - { os: ubuntu-24.04-arm, platform: linux-arm64 }
+          - { os: windows-latest, platform: windows-x86_64 }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: jdx/mise-action@v5
+      - name: Build
+        run: |
+          mkdir -p stage
+          if [ "${{ matrix.platform }}" = macos-universal ]; then
+            rustup target add aarch64-apple-darwin x86_64-apple-darwin
+            cargo build --release -p oarlo --target aarch64-apple-darwin
+            cargo build --release -p oarlo --target x86_64-apple-darwin
+            lipo -create -output stage/oarlo target/aarch64-apple-darwin/release/oarlo target/x86_64-apple-darwin/release/oarlo
+            codesign --force --sign - stage/oarlo
+          else
+            cargo build --release -p oarlo
+            cp "target/release/oarlo$([ "${{ matrix.platform }}" = windows-x86_64 ] && echo .exe)" stage/
+          fi
+      - name: Package
+        run: |
+          mkdir -p dist
+          for name in "oarlo-$VERSION-${{ matrix.platform }}" "oarlo-${{ matrix.platform }}"; do
+            tar -czf "dist/$name.tar.gz" -C stage .
+            echo "$(openssl dgst -sha256 -r "dist/$name.tar.gz" | cut -d' ' -f1)  $name.tar.gz" > "dist/$name.tar.gz.sha256"
+          done
+      - name: GitHub Release
+        run: scripts/release/upload.sh dist/*
+
   # One update manifest (desktop.json) for every desktop archive of this run: written once both
   # platforms are done, as two jobs writing their own would replace each other's.
   desktop-manifest:

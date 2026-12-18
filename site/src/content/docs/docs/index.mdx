@@ -21,21 +21,21 @@ import Downloads from '../../../components/Downloads.astro';
     首次打开时，按向导启动 Oarlo 服务，再[接入你使用的编程助手](/docs/agents/)。检查线路后点「继续」，让电脑停在显示二维码的「配对第一台设备」页面。
   </div>
   <div slot="cli">
-    **适合习惯用终端的用户。** 暂未提供独立的 CLI 下载。以下步骤适用于包含 `bin` 目录的 Oarlo 桌面安装包，无需打开桌面应用。
+    **适合习惯用终端的用户，也适合没有桌面的服务器。** 不用装桌面应用，下载的是独立的 `oarlo` 命令行（macOS、Linux 和 Windows），安装前会核对校验和。
 
-    **macOS**：将 Oarlo 放入「应用程序」，在终端中运行：
+    **macOS 和 Linux**：在终端中运行：
 
     ```bash
-    export PATH="/Applications/Oarlo.app/Contents/MacOS/bin:$PATH"
+    curl -fsSL https://oarlo.baran.wang/install.sh | sh
     ```
 
-    **Windows**：完整解压 Windows 版 ZIP，在 `Oarlo.exe` 所在文件夹中打开 PowerShell，运行：
+    **Windows**：在 PowerShell 中运行：
 
     ```powershell
-    $env:Path = "$(Get-Location)\bin;$env:Path"
+    irm https://oarlo.baran.wang/install.ps1 | iex
     ```
 
-    上面的设置只对当前终端生效。如果使用 Claude Code，先运行 `oarlo install` 安装助手插件。使用其他助手请看[接入编程助手](/docs/agents/)。
+    脚本会装到 `~/.local/bin`（Windows 是 `%LOCALAPPDATA%\Oarlo\bin`，并加入 PATH）。如果终端提示找不到 `oarlo`，按脚本最后的提示把它加入 PATH。如果使用 Claude Code，再运行 `oarlo install` 安装助手插件。使用其他助手请看[接入编程助手](/docs/agents/)。
 
     启动 Oarlo 服务，保持这个窗口打开：
 
@@ -43,7 +43,7 @@ import Downloads from '../../../components/Downloads.astro';
     oarlo daemon
     ```
 
-    新开一个终端，重复上面对应系统的路径设置，再运行下面的命令显示二维码：
+    新开一个终端，运行下面的命令显示二维码：
 
     ```bash
     oarlo pair

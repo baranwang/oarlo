@@ -21,21 +21,21 @@ import Downloads from '../../../../components/Downloads.astro';
     Follow the setup wizard to start the Oarlo service and [connect your coding assistant](/en/docs/agents/). Check your routes and click **Continue**. Leave the QR code visible on the **Pair your first device** screen.
   </div>
   <div slot="cli">
-    **For terminal users.** There’s no standalone CLI download yet. These instructions are for Oarlo desktop packages that include a `bin` folder. You don’t need to launch the desktop app.
+    **For terminal users, and for servers with no desktop.** You don’t need the desktop app: this installs the standalone `oarlo` command line (macOS, Linux and Windows), and checks its checksum first.
 
-    **macOS**: Move Oarlo into Applications. In Terminal, run:
+    **macOS and Linux**: in a terminal, run:
 
     ```bash
-    export PATH="/Applications/Oarlo.app/Contents/MacOS/bin:$PATH"
+    curl -fsSL https://oarlo.baran.wang/install.sh | sh
     ```
 
-    **Windows**: Extract the entire Windows ZIP. Open PowerShell in the folder containing `Oarlo.exe` and run:
+    **Windows**: in PowerShell, run:
 
     ```powershell
-    $env:Path = "$(Get-Location)\bin;$env:Path"
+    irm https://oarlo.baran.wang/install.ps1 | iex
     ```
 
-    This updates the current terminal only. For Claude Code, run `oarlo install` to install the assistant plugin. For other assistants, see [Connect an assistant](/en/docs/agents/).
+    The script installs to `~/.local/bin` (on Windows `%LOCALAPPDATA%\Oarlo\bin`, added to your PATH). If your terminal can’t find `oarlo`, add it to your PATH as the script’s last line says. For Claude Code, then run `oarlo install` to install the assistant plugin. For other assistants, see [Connect an assistant](/en/docs/agents/).
 
     Start the service and leave this terminal open:
 
@@ -43,7 +43,7 @@ import Downloads from '../../../../components/Downloads.astro';
     oarlo daemon
     ```
 
-    Open a second terminal, repeat the path setup for your system and run this command to show the QR code:
+    Open a second terminal and run this command to show the QR code:
 
     ```bash
     oarlo pair
