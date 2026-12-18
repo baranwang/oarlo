@@ -1,0 +1,19 @@
+Oarlo lets you use the coding agent running on your computer from your phone. It works with Claude Code and Codex.
+
+The most common waste is an agent that stops and waits for one word or one approval while you're away from your desk. With Oarlo you handle it from your phone:
+
+· Follow progress: every session on your computer, whether it's running, waiting for you or done, with the recent conversation.
+· Approve or deny: when the agent wants to run a command or change a file, you get the request on your phone, read it and allow or deny.
+· Answer questions and confirm plans: the agent's questions and plans waiting for approval, answered right there.
+· Send messages and stop: message a running session, or stop its current turn.
+· Several computers: pair more than one; Oarlo tries the routes in your order and uses the first that connects.
+
+How it connects
+Install Oarlo on your computer (a desktop app for macOS and Windows; a command line for Linux and servers) and scan the QR code it shows. There are three kinds of route, pick what suits you: the same local network, your own private network (such as Tailscale or ZeroTier), or a public address (such as a Cloudflare tunnel).
+
+Privacy
+· No account, no ads, no analytics.
+· Conversations go from your computer straight to your phone. They don't pass through our servers, and we don't have any.
+· The pairing credentials stay on your phone and your computer, and you can revoke any device from the computer at any time.
+
+Oarlo is an independent app, not affiliated with Anthropic or OpenAI. Claude Code and Codex are trademarks of their respective owners. You need the coding agent installed and signed in on your computer.
