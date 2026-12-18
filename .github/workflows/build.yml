@@ -32,7 +32,9 @@ env:
 jobs:
   ios:
     if: vars.IOS_ENABLED == 'true' && inputs.phone_full
-    runs-on: macos-latest
+    # Xcode 27 (iOS 27 SDK): from April 2027 App Store Connect refuses uploads built with an older SDK
+    # (ITMS-90725 already warns); macos-latest has Xcode 26.
+    runs-on: xcode-27
     env:
       NSH_APP_STORE_KEY_ID: ${{ secrets.ASC_KEY_ID }}
       NSH_APP_STORE_ISSUER_ID: ${{ secrets.ASC_ISSUER_ID }}
