@@ -14,4 +14,5 @@ security set-key-partition-list -S apple-tool:,apple: -s -k "$pw" "$kc" >/dev/nu
 security list-keychains -d user -s "$kc" $(security list-keychains -d user | tr -d '"')
 rm "$RUNNER_TEMP/certs.p12"
 printf '%s\n' "$ASC_KEY_P8" > "$RUNNER_TEMP/AuthKey.p8"
+chmod 600 "$RUNNER_TEMP/AuthKey.p8" # asc refuses a key other users can read
 echo "NSH_APP_STORE_PRIVATE_KEY=$RUNNER_TEMP/AuthKey.p8" >> "$GITHUB_ENV"
