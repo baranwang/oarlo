@@ -1,7 +1,7 @@
 # Builds and ships one release or beta (docs/release.md §3), called by release.yml.
 # Each platform runs only once its repository variable is "true", set after its secrets exist:
 #   IOS_ENABLED      APPLE_CERTS_P12, APPLE_CERTS_PASSWORD, IOS_PROFILE, ASC_KEY_ID, ASC_ISSUER_ID,
-#                    ASC_KEY_P8; vars ASC_APP_ID, IOS_SIGN_IDENTITY, TESTFLIGHT_GROUP
+#                    ASC_KEY_P8; vars ASC_APP_ID, IOS_SIGN_IDENTITY
 #   MACOS_ENABLED    MAC_CERTS_P12, APPLE_CERTS_PASSWORD, ASC_KEY_ID, ASC_ISSUER_ID, ASC_KEY_P8;
 #                    vars MAC_SIGN_IDENTITY
 #   ANDROID_ENABLED  ANDROID_KEYSTORE, ANDROID_KEYSTORE_PASSWORD; vars ANDROID_KEY_ALIAS
@@ -61,7 +61,9 @@ jobs:
           if [ "${{ inputs.channel }}" = release ]; then
             nsh publish ios "$ipa" --submit --release phased
           else
-            nsh publish ios "$ipa" --testflight-only --beta-group "${{ vars.TESTFLIGHT_GROUP }}"
+            # The internal group gets every build by itself ("all builds" access): nsh's own step that
+            # adds the build to a group asked for it by its upload id and got a 404.
+            nsh publish ios "$ipa" --testflight-only
           fi
 
   macos:
@@ -76,12 +78,13 @@ jobs:
           APPLE_CERTS_PASSWORD: ${{ secrets.APPLE_CERTS_PASSWORD }}
           ASC_KEY_P8: ${{ secrets.ASC_KEY_P8 }}
         run: scripts/release/keychain.sh
+      - name: Rust targets of both processors
+        run: rustup target add aarch64-apple-darwin x86_64-apple-darwin
       - name: Package (Developer ID, both processors)
         working-directory: desktop
         run: nsh package --target macos --arch universal --sign "${{ vars.MAC_SIGN_IDENTITY }}" --app-version "$VERSION" --build "$BUILD" -o "$RUNNER_TEMP/out"
       - name: The oarlo CLI the hooks run (bin/ beside the executable, both processors)
         run: |
-          rustup target add aarch64-apple-darwin x86_64-apple-darwin
           cargo build --release -p oarlo --target aarch64-apple-darwin
           cargo build --release -p oarlo --target x86_64-apple-darwin
           bin="$RUNNER_TEMP/out/Oarlo.app/Contents/MacOS/bin"
