@@ -1,7 +1,7 @@
 {
   "name": "Oarlo",
   "id": "wang.baran.oarlo",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "build": 1,
   "store": {
     "ios": {
@@ -12,7 +12,11 @@
   "updater": {
     "url": "https://github.com/baranwang/oarlo/releases/latest/download/phone.json",
     "publicKey": "w7oil9YK+tZu+8eZ27HYCqZ7FN6+gs2Eksan8iZCmu0=",
-    "packages": { "roots": ["mvV+HYAZr3/7SOKsAO/n8+dnI/geMk3ZKUYWZVeFq98="] }
+    "packages": {
+      "roots": [
+        "mvV+HYAZr3/7SOKsAO/n8+dnI/geMk3ZKUYWZVeFq98="
+      ]
+    }
   },
   "schemes": [
     "oarlo"
