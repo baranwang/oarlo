@@ -59,7 +59,9 @@ jobs:
         run: |
           ipa="$RUNNER_TEMP/out/Oarlo.ipa"
           if [ "${{ inputs.channel }}" = release ]; then
-            nsh publish ios "$ipa" --submit --release phased
+            # Uploads, and prepares the App Store version with app/store/'s listing and screenshots;
+            # submitting it for review (--submit, --release phased) is left to a person.
+            nsh publish ios "$ipa"
           else
             # The internal group gets every build by itself ("all builds" access): nsh's own step that
             # adds the build to a group asked for it by its upload id and got a 404.
