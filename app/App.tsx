@@ -8,7 +8,7 @@ import { Chat } from "./src/Chat";
 import { Home } from "./src/Home";
 import { HostDetail, Hosts, RouteDetail } from "./src/HostPages";
 import { banner, hostById, hostName, hosts, load, loaded, pairing, resumed, sessions, toast } from "./src/hosts";
-import { describe, Kubai, nav, permissionTitle, requestIcon, steps } from "./src/ui";
+import { describe, Kubai, nav, showChat, permissionTitle, requestIcon, steps } from "./src/ui";
 import { checkForPackageUpdate } from "./src/updates";
 
 // `oarlo pair` shows a QR code of an `oarlo://pair?...` link; the camera opens it here.
@@ -60,7 +60,7 @@ function Banner() {
         role="button"
         testID="banner"
         onPress={() => {
-          nav.push({ name: "chat", host: b().host, id: b().session_id });
+          showChat(b().host, b().session_id);
           banner.set(null);
         }}
         class="absolute left-3 right-3 top-12 flex-row items-center gap-3 rounded-4xl border border-border bg-background px-4 py-3 shadow-lg active:opacity-80"

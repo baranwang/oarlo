@@ -1,7 +1,7 @@
 // Shared pieces of the phone UI, after the Figma "Mobile" components (docs/design/mobile.md §5):
 // ink pill buttons, inset cards on `secondary`, glass buttons for navigation, Kubai identity
 // icons, brand marks for agents and networks, Remix icons for controls. Colors are tokens only.
-import { AnimatedValue, Image, nativeComponent, platform, signal, Text, token, untracked, View } from "nsh";
+import { AnimatedValue, Image, nativeComponent, platform, signal, Text, token, untracked, View, windowSize } from "nsh";
 import { Scanner } from "oarlo-app";
 import { createNavStack, NavPage } from "nsh/base";
 import { t } from "nsh/i18n";
@@ -49,6 +49,18 @@ export type Route =
   | { name: "route"; host: string; url: string }
   | { name: "add" };
 export const nav = createNavStack<Route>([{ name: "home" }]);
+
+/** An iPad, or a folded-out phone: the sessions go beside the chat, and other pages stop at a readable width. */
+export const wide = () => windowSize().width >= steps(150);
+/** The sessions' column when `wide()`, in steps. */
+export const SIDE = 84;
+
+/** Opens a chat: where the list is beside it, the chat on screen is replaced by it, not stacked on. */
+export function showChat(host: string, id: string) {
+  const route: Route = { name: "chat", host, id };
+  if (wide() && nav.routes().at(-1)?.name === "chat") nav.replace(route);
+  else nav.push(route);
+}
 
 /** A Remix control icon, tinted by a token (`class` carries `tint-*`). */
 export function Icon(props: { src: any; class?: string }) {
@@ -188,7 +200,8 @@ export type HeaderAction = { key: string; label: string; system?: HeaderSystemIt
  * title, which shrinks into the bar as the content scrolls under it), the system back button and
  * `actions`; on the web the app draws a header with the same parts.
  */
-export function Page(props: { title: string; subtitle?: string; actions?: HeaderAction[]; large?: boolean; testID?: string; children: JSX.Element }) {
+/** `full`: use the whole width (a page with the sessions beside it); else `wide()` screens center it at a readable width. */
+export function Page(props: { title: string; subtitle?: string; actions?: HeaderAction[]; large?: boolean; full?: boolean; testID?: string; children: JSX.Element }) {
   const buttons = () => (
     <View class="flex-row items-center gap-2">
       <Each of={props.actions ?? []}>{(a) => <Button small label={a().label} onPress={a().onPress} testID={a().key} />}</Each>
@@ -225,7 +238,11 @@ export function Page(props: { title: string; subtitle?: string; actions?: Header
       }}
       class="flex-1 bg-background"
     >
-      {props.children}
+      <If when={wide() && !props.full} else={props.children}>
+        <View class="flex-1 items-center">
+          <View class="w-full max-w-160 flex-1">{props.children}</View>
+        </View>
+      </If>
     </NavPage>
   );
 }

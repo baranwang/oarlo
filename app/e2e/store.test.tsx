@@ -34,13 +34,27 @@ test("App Store screenshots", async () => {
   await app.waitFor("id:home", { timeout: 15000 });
   await app.wait(2500);
 
-  await shot("01"); // home: what needs you, the sessions
+  // Where the sessions sit beside the chat (an iPad) every picture has a chat open; else the first is
+  // the home page. `only` (a Duo, whose simulator has no back button for the driver to press): one
+  // picture per run, 0 the home page, 1-3 a session.
+  const one = c.only !== "all";
+  const sessions = [0, 1, 2];
+  if (!c.wide && (!one || c.only === 0)) await shot("01"); // home: what needs you, the sessions
   // A session with a permission, one with a question, one with a plan.
-  for (const [n, i] of [["02", 0], ["03", 1], ["04", 2]] as const) {
+  for (const i of sessions) {
+    if (one && c.only !== i + 1) continue;
     await app.press(`text:${c.titles[i]}`);
     await app.waitFor(`text:${c.lines[i]}`, { timeout: 15000 });
-    await shot(n);
+    await shot(`0${c.wide ? i + 1 : i + 2}`);
+    if (c.wide || one) continue; // the next session is in the column beside it, or the next run
     await app.back();
     await app.waitFor("id:home");
+  }
+  if (c.wide) {
+    await app.back();
+    await app.waitFor("id:home");
+    await app.press("id:hosts");
+    await app.waitFor("id:hosts-page");
+    await shot("04"); // the hosts
   }
 });

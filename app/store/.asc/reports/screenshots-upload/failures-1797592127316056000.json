@@ -1,0 +1,35 @@
+{
+  "versionLocalizationId": "2d5850b2-c9c7-4561-8c8c-d19311197263",
+  "path": ".asc/reports/screenshots-upload/failures-1797592127316056000.json",
+  "rootPath": "/Users/baran/Documents/workspace/oarlo/app/store/en-US/screenshots/tablet",
+  "deviceType": "IPAD_PRO_3GEN_129",
+  "displayType": "APP_IPAD_PRO_3GEN_129",
+  "setId": "b99dec69-4dfd-40bb-8b51-5870281f53ad",
+  "files": [
+    "/Users/baran/Documents/workspace/oarlo/app/store/en-US/screenshots/tablet/01.png",
+    "/Users/baran/Documents/workspace/oarlo/app/store/en-US/screenshots/tablet/02.png",
+    "/Users/baran/Documents/workspace/oarlo/app/store/en-US/screenshots/tablet/03.png",
+    "/Users/baran/Documents/workspace/oarlo/app/store/en-US/screenshots/tablet/04.png"
+  ],
+  "orderedIds": [
+    "f6400019-8384-8030-8028-336417d400ba",
+    "dd000019-8384-8030-800f-d89c5bcac73c",
+    "fa000019-8384-8030-801a-62817c7ec02e",
+    "cd000019-8384-8030-8021-382082d5d459"
+  ],
+  "pendingFiles": [
+    "/Users/baran/Documents/workspace/oarlo/app/store/en-US/screenshots/tablet/01.png",
+    "/Users/baran/Documents/workspace/oarlo/app/store/en-US/screenshots/tablet/02.png",
+    "/Users/baran/Documents/workspace/oarlo/app/store/en-US/screenshots/tablet/03.png",
+    "/Users/baran/Documents/workspace/oarlo/app/store/en-US/screenshots/tablet/04.png"
+  ],
+  "failures": [
+    {
+      "fileName": "01.png",
+      "filePath": "/Users/baran/Documents/workspace/oarlo/app/store/en-US/screenshots/tablet/01.png",
+      "error": "The request cannot be fulfilled because of the state of another resource.: Can't Create Screenshot while Waiting For Review appScreenshots"
+    }
+  ],
+  "error": "The request cannot be fulfilled because of the state of another resource.: Can't Create Screenshot while Waiting For Review appScreenshots",
+  "generatedAt": "2026-12-18T11:08:47Z"
+}
