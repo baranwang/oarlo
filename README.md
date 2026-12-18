@@ -22,10 +22,10 @@ Run `mise run desktop` and `mise run app` in separate terminals. For a headless 
 To run the website with Node.js 22.23.4 or newer:
 
 ```bash
-npm --prefix site ci
-npm --prefix site run dev
+bun --cwd site install
+bun --cwd site run dev
 ```
 
-`npm --prefix site run build` generates the full static site in `site/dist/`.
+`bun --cwd site run build` generates the full static site in `site/dist/`.
 
 The site reads this repository’s public [GitHub Releases](https://github.com/baranwang/oarlo/releases) for macOS, Windows and Android installers. No release token or site rebuild is needed. `PUBLIC_IPHONE_URL` is independent.
