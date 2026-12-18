@@ -2,9 +2,6 @@
   "name": "oarlo-site",
   "private": true,
   "type": "module",
-  "engines": {
-    "node": ">=22.23.4"
-  },
   "scripts": {
     "dev": "astro dev",
     "build": "astro build",
@@ -16,5 +13,9 @@
   },
   "devDependencies": {
     "cf": "^1.1.0"
+  },
+  "packageManager": "bun@1.4.4",
+  "engines": {
+    "node": ">=22.23.4"
   }
 }
