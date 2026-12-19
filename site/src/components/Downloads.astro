@@ -20,7 +20,7 @@ for (const { name, url } of platforms) {
       {url ? (
         <a href={url} aria-label={en ? `Get Oarlo for ${name}` : `获取 ${name} 版 Oarlo`}>{en ? 'Get Oarlo' : '获取 Oarlo'} ↗</a>
       ) : name === 'iPhone' ? (
-        <span>{en ? 'Invite only' : '仅限受邀测试'}<br /><a href="https://apps.apple.com/app/testflight/id899247664">{en ? 'Install TestFlight' : '安装 TestFlight'} ↗</a></span>
+        <a href="https://testflight.apple.com/join/3URTpTa9">{en ? 'Join TestFlight' : '加入 TestFlight'} ↗</a>
       ) : (
         <span data-platform={name.toLowerCase()}>{en ? 'Not yet available' : '暂未开放下载'}</span>
       )}
