@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.3.0](https://github.com/baranwang/oarlo/compare/v0.2.0...v0.3.0) (2026-12-19)
+
+
+### Features
+
+* a standalone oarlo command line, with install scripts ([d897b05](https://github.com/baranwang/oarlo/commit/d897b0502873d56234bf1be9fa66074a372cc9f3))
+* **phone:** an iPad layout, glass request cards, and iPad screenshots ([a48a631](https://github.com/baranwang/oarlo/commit/a48a631e19d9acfc50bab2f22aedceaa8127dc8a))
+* **phone:** an iPad layout, glass request cards, and iPad screenshots ([f9cf679](https://github.com/baranwang/oarlo/commit/f9cf6797649494590a81749458f4b98f0861bdaa))
+
+
+### Bug Fixes
+
+* **site:** link directly to the TestFlight beta ([c9a9a1b](https://github.com/baranwang/oarlo/commit/c9a9a1b42817b34f26b856c589cbc0c99690794e))
+* **site:** link directly to the TestFlight beta ([506ec97](https://github.com/baranwang/oarlo/commit/506ec97a2a5a82b2a1f503134a86fd7a05f8b2d6))
+
 ## [0.2.0](https://github.com/baranwang/oarlo/compare/v0.1.0...v0.2.0) (2026-12-18)
 
 
